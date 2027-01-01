@@ -45,7 +45,7 @@ class TestActivity : ComponentActivity() {
                 override fun pad(n: Int, buttons: Int, axes: FloatArray, directions: Int) { runOnUiThread { said.text = "pad $n: $buttons $directions ${axes.joinToString { "%.2f".format(it) }}" } }
                 override fun times(t: String) { android.util.Log.i("beam", t) }
                 override fun over(why: String?) { android.util.Log.i("beam", "over: $why"); runOnUiThread { finish() } }
-            }, if (intent.getBooleanExtra("avc", false)) listOf("video/avc") else listOf("video/hevc", "video/avc"))
+            }, game = "Clock", id = "clock", kinds = if (intent.getBooleanExtra("avc", false)) listOf("video/avc") else listOf("video/hevc", "video/avc"))
             sender = s
             try { s.start() } catch (e: Exception) { android.util.Log.w("beam", e); runOnUiThread { said.text = e.toString() }; return@thread }
             runOnUiThread { s.display?.let { d -> Presentation(this, d).apply { setContentView(Clock(context)); show() } } }
