@@ -107,7 +107,7 @@ object Retro {
     }
 }
 
-@Composable private fun GameCover(g: RetroGame, onClick: () -> Unit) { val n = RetroGames.art; val f = remember(n, g.id) { g.cover.takeIf { it.isFile } }; Cover(g.name, f, 0.75f, onClick) }
+@Composable private fun GameCover(g: RetroGame, onClick: () -> Unit) { val n = RetroGames.art; val f = remember(n, g.id) { g.cover.takeIf { it.isFile } }; Cover(g.name, f, 0.75f, onClick = onClick) }
 
 @Composable private fun Games(s: Console) {
     val c = LocalContext.current
