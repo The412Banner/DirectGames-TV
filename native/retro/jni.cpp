@@ -3,6 +3,7 @@
 #include <android/native_window_jni.h>
 #include <dlfcn.h>
 #include <jni.h>
+#include <algorithm>
 #include <string>
 
 extern void logTo(const char* file);
@@ -49,5 +50,7 @@ DOOR(jint, outcome)(JNIEnv*, jclass, jint t) { return host::outcome(t); }
 DOOR(jstring, about)(JNIEnv* e, jclass) { return proper(e, host::about()); }
 DOOR(jstring, message)(JNIEnv* e, jclass) { const std::string m = host::message(); return m.empty() ? nullptr : proper(e, m); }
 DOOR(void, stats)(JNIEnv* e, jclass, jfloatArray o) { float v[16]; host::stats(v); e->SetFloatArrayRegion(o, 0, 16, v); }
+DOOR(void, tap)(JNIEnv*, jclass, jboolean on) { host::tap(on); }
+DOOR(jint, heard)(JNIEnv* e, jclass, jshortArray o) { int16_t v[960]; const int n = host::heard(v, std::min<int>(960, e->GetArrayLength(o))); if (n) e->SetShortArrayRegion(o, 0, n, v); return n; }
 DOOR(jint, rumble)(JNIEnv*, jclass, jint p) { return host::rumble(p); }
 DOOR(void, log)(JNIEnv* e, jclass, jstring f) { logTo(text(e, f).c_str()); }

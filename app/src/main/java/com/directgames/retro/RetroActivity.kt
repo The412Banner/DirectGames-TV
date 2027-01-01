@@ -105,6 +105,11 @@ class RetroActivity : GameScreen() {
 
     // ---- the menu. A choice is for all games of the console.
 
+    override val source by lazy {
+        val a = own.takeIf { it in 0.3f..3f } ?: (4f / 3)
+        com.directgames.beam.Film(title, ((720 * a) / 16).roundToInt() * 16, 720, { s -> Retro.tap(s != null); Retro.other(s); Retro.order(Retro.MIRROR, if (s != null) 1f else 0f, "") }, { o -> if (alive) Retro.heard(o) else 0 })
+    }
+
     private fun value(name: String) = game?.let { RetroGames.value(it.id, name) ?: RetroGames.value(it.console, name) }
     private fun value(name: String, v: String) { game?.let { RetroGames.value(it.console, name, v) } }
 

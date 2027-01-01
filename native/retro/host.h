@@ -27,7 +27,10 @@ void pointer(float x, float y, bool down);
 void mouse(float dx, float dy, int buttons);
 void key(int code, int letter, bool down);
 void set(const std::string& key, const std::string& value);
-enum Order { PAUSE = 1, RESUME, RESET, SPEED, SAVE, LOAD, DISC, LOOK, VOLUME, SHOT, DEVICE, CHEATS, KEEP, LATENCY, /** Only pictures that are new, for who makes others in between. */ ONCE, SPLIT };
+enum Order { PAUSE = 1, RESUME, RESET, SPEED, SAVE, LOAD, DISC, LOOK, VOLUME, SHOT, DEVICE, CHEATS, KEEP, LATENCY, /** Only pictures that are new, for who makes others in between. */ ONCE, SPLIT, /** The whole picture in the second window, too. */ MIRROR };
+/** What is heard, for somebody else: stereo at 48000. [out] takes up to [most] numbers; how many there were. */
+int heard(int16_t* out, int most);
+void tap(bool on);
 /** Done between two pictures; [done] of `order` counts up afterwards. */
 int order(int what, float number, const std::string& text);
 /** 1 = done, -1 = failed, 0 = still to come. */

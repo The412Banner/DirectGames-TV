@@ -43,7 +43,6 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
 
     companion object {
         const val NAME = "DirectGames-TV"
-        private const val KEPT = 256
         private const val MOST = 30_000_000
         private const val LEAST = 4_000_000
     }
@@ -64,9 +63,7 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
     private var asked = false
     private var mime = MediaFormat.MIMETYPE_VIDEO_HEVC
     private var head = ByteArray(0)
-    /** The last pictures in parts, for what gets lost. */
-    private val sent = arrayOfNulls<Array<ByteArray>>(KEPT)
-    private var number = 0
+    private val cutter = Cutter()
     private var rate = if (most > 0) most else minOf(MOST, width * height * 14)
     private var heardAt = System.currentTimeMillis()
 
@@ -121,8 +118,7 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
         while (open && !ready) {
             val h = synchronized(this) { head }
             if (h.isNotEmpty()) {
-                val b = Wire.packet(Wire.HELLO, 1400).putInt(Wire.VERSION).putShort(width.toShort()).putShort(height.toShort()).put(fps.toByte()).text(Build.MODEL).text(id).text(game).text(mime).putShort(h.size.toShort()).put(h)
-                send(b.array(), b.position())
+                send(Hello(width, height, fps, Build.MODEL, id, game, mime, h).write())
             }
             if (asking) { asking = false; end = System.currentTimeMillis() + 60_000 }
             if (System.currentTimeMillis() > end) { close("The TV does not answer"); return }
@@ -152,17 +148,7 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
     private fun film(b: ByteBuffer, made: Long, key: Boolean) {
         val packed = Wire.now()
         heal(packed - made, packed)
-        val parts = (b.remaining() + Wire.PART - 1) / Wire.PART
-        if (parts > 0xffff) return
-        val n = number++
-        val all = Array(parts) { p ->
-            val size = minOf(Wire.PART, b.remaining())
-            val a = ByteArray(Wire.VIDEO_HEAD + size)
-            ByteBuffer.wrap(a).put(Wire.VIDEO.toByte()).putInt(n).putShort(p.toShort()).putShort(parts.toShort()).put(if (key) 1 else 0).putLong(made).putLong(packed)
-            b.get(a, Wire.VIDEO_HEAD, size)
-            a
-        }
-        synchronized(sent) { sent[n % KEPT] = all }
+        val all = cutter.cut(b, made, packed, key) ?: return
         for (a in all) send(a)
     }
 
@@ -195,13 +181,7 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
     private fun heard(b: ByteBuffer) {
         when (b.get().toInt()) {
             Wire.READY -> if (!ready) { ready = true; whole(); told.ready() }
-            Wire.AGAIN -> {
-                val n = b.int; val count = b.get().toInt() and 0xff
-                val all = synchronized(sent) { sent[n % KEPT] } ?: return
-                // Overwritten by a later one already.
-                if (ByteBuffer.wrap(all[0], 1, 4).int != n) return
-                repeat(count) { all.getOrNull(b.short.toInt() and 0xffff)?.let { send(it) } }
-            }
+            Wire.AGAIN -> cutter.again(b).forEach { send(it) }
             Wire.ASKS -> if (!asked) { asked = true; asking = true; told.asks() }
             Wire.SEATS -> told.seats(Seat.read(b))
             Wire.ASSIGN -> told.assign(b.text(), b.get().toInt())

@@ -29,6 +29,10 @@ public class ScreenDecoders implements VideoDecoderFactory {
     /** A picture was handed over to be shown, at this time (nanoseconds). */
     public interface Shown { void at(long time); }
 
+    /** Somebody who passes the video on as it comes. */
+    public interface Tap { boolean wanted(); void picture(ByteBuffer data, boolean whole, String mime, int width, int height); }
+    private final Tap tap;
+
     private final HardwareVideoDecoderFactory usual;
     private final EglBase.Context egl;
     private final Size size;
@@ -44,7 +48,8 @@ public class ScreenDecoders implements VideoDecoderFactory {
     private int decoded;
     private final Shown shown;
 
-    public ScreenDecoders(EglBase.Context egl, Size size, Shown shown) {
+    public ScreenDecoders(EglBase.Context egl, Size size, Shown shown, Tap tap) {
+        this.tap = tap;
         this.shown = shown;
         this.usual = new HardwareVideoDecoderFactory(egl);
         this.egl = egl;
@@ -103,10 +108,19 @@ public class ScreenDecoders implements VideoDecoderFactory {
 
     private class Decoder implements MediaCodecWrapper {
         final MediaCodec raw;
+        String mime = "";
         Decoder(MediaCodec raw) { this.raw = raw; }
+
+        /** An H.264 picture that stands for itself: it has a sequence's head or an IDR slice in it. */
+        private boolean whole(ByteBuffer b) {
+            for (int i = b.position(), end = Math.min(b.limit() - 4, b.position() + 400); i < end; i++)
+                if (b.get(i) == 0 && b.get(i + 1) == 0 && b.get(i + 2) == 1) { int k = b.get(i + 3) & 31; if (k == 7 || k == 5) return true; if (k == 1) return false; }
+            return false;
+        }
 
         @Override
         public void configure(MediaFormat format, Surface texture, MediaCrypto crypto, int flags) {
+            mime = format.getString(MediaFormat.KEY_MIME);
             width = format.getInteger(MediaFormat.KEY_WIDTH);
             height = format.getInteger(MediaFormat.KEY_HEIGHT);
             synchronized (ScreenDecoders.this) {
@@ -137,6 +151,12 @@ public class ScreenDecoders implements VideoDecoderFactory {
             synchronized (since) {
                 if (since.size() > 64) since.clear();
                 since.put(time, SystemClock.elapsedRealtimeNanos());
+            }
+            if (length > 0) {
+                ByteBuffer b = tap.wanted() ? raw.getInputBuffer(index) : null;
+                // Asked even when nobody watches: the size and the kind are wanted first.
+                if (b == null) tap.picture(ByteBuffer.allocate(0), false, mime, width, height);
+                else { ByteBuffer d = b.duplicate(); d.position(offset).limit(offset + length); tap.picture(d, whole(d), mime, width, height); }
             }
             raw.queueInputBuffer(index, offset, length, time, flags);
         }

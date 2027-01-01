@@ -26,7 +26,7 @@ import com.directgames.core.Settings as Kept
  */
 object Hub {
     class Device(val id: String, val name: String)
-    private class Guest(val at: InetSocketAddress, val id: String, val name: String) { @Volatile var wants = 0; @Volatile var seen = 0L; @Volatile var player = 0; @Volatile var told = false }
+    private class Guest(val at: InetSocketAddress, val id: String, val name: String) { @Volatile var wants = 0; @Volatile var seen = 0L; @Volatile var told = false; val key get() = "device:$id" }
 
     var name by mutableStateOf(""); private set
     /** The user is asked whether this device may come in. */
@@ -67,7 +67,7 @@ object Hub {
     fun stop() {
         if (--inFront > 0) return
         inFront = 0; ui.removeCallbacks(sweep)
-        receiver?.close()
+        receiver?.close(); source?.stop(); source = null
         // The last words are still on their way.
         socket?.let { s -> socket = null; thread { Thread.sleep(150); s.close() } }; others.clear(); links.clear(); linked = emptyList(); guests = emptyList(); asks = null
     }
@@ -93,8 +93,10 @@ object Hub {
                     Wire.HELLO -> greet(c, who, a.copyOf(p.length))
                     Wire.JOIN -> join(who, b)
                     Wire.LINK -> { val id = b.text(); val n = b.text(); if (allowed(who, id, n)) links[id] = n to System.currentTimeMillis() }
-                    Wire.PAD -> others[who]?.takeIf { it.player > 0 }?.let { pad(it, b) }
-                    Wire.AGAIN, Wire.WHOLE, Wire.TIME -> if (others[who]?.let { it.wants and Wire.WATCH != 0 } == true) from?.let { f -> send(f, a, p.length) }
+                    Wire.PAD -> others[who]?.takeIf { it.wants and Wire.PLAY != 0 }?.let { pad(it, b) }
+                    Wire.AGAIN, Wire.WHOLE, Wire.TIME -> if (others[who]?.let { it.wants and Wire.WATCH != 0 } == true) from.let { f -> if (f != null) send(f, a, p.length) else own(who, kind, b) }
+                    Wire.ASSIGN -> if (others[who] != null) { val key = b.text(); val n = b.get().toInt(); if (n in -1..3) ui.post { screen?.assign(key, n) } }
+                    Wire.LOOK -> if (b.text() in Kept.allowed) look(who)
                     Wire.BYE -> others.remove(who)?.let(::gone)
                 }
             }.onFailure { android.util.Log.w("beam", it) }
@@ -143,19 +145,49 @@ object Hub {
         if (!allowed(who, id, name)) return
         val g = others.getOrPut(who) { Guest(who, id, name) }
         g.seen = System.currentTimeMillis(); g.wants = wants
-        // The first player is who sits here; the others come after.
-        if (wants and Wire.PLAY != 0 && g.player == 0) g.player = (2..4).firstOrNull { n -> others.values.none { it.player == n } } ?: 0
-        val picture = receiver != null
-        val o = Wire.packet(Wire.JOINED, 300).put(g.player.toByte()).put(if (picture) 1 else 0).text(game()); send(who, o.array(), o.position())
-        if (picture && wants and Wire.WATCH != 0 && !g.told) { g.told = true; send(who, greeting) }
+        val own = if (receiver == null) screen?.source else null
+        val picture = receiver != null || own != null
+        val seats = screen?.seats.orEmpty()
+        val o = Wire.packet(Wire.JOINED, 300).put((seats.firstOrNull { it.key == g.key }?.player?.plus(1) ?: 0).toByte()).put(if (picture) 1 else 0).text(game()); send(who, o.array(), o.position())
+        if (seats.isNotEmpty()) send(who, byteArrayOf(Wire.PLAYERS.toByte()) + Seat.write(seats))
+        if (own != null) ui.post { films() }
+        val first = if (receiver != null) greeting else own?.hello
+        if (first != null && wants and Wire.WATCH != 0 && !g.told) { g.told = true; send(who, first); own?.whole() }
         list()
     }
-    private fun list() { val all = others.values.sortedBy { it.player }.map { if (it.player > 0) "${it.name} · Player ${it.player}" else it.name }; if (all != guests) ui.post { guests = all } }
-    private fun gone(g: Guest) { if (g.player > 0) ui.post { screen?.far("device:" + g.id, g.name, g.player - 1, null) { _, _, _ -> } }; list() }
+    /** The television's own game is filmed while somebody watches. */
+    private var source: Source? = null
+    private fun films() {
+        val want = screen?.source.takeIf { receiver == null && others.values.any { it.wants and Wire.WATCH != 0 } }
+        if (source === want) { want?.start(); return }
+        source?.let { old -> old.stop(); val bye = byteArrayOf(Wire.BYE.toByte()); thread { for (g in others.values) if (g.told) { g.told = false; send(g.at, bye) } } }
+        source = want; want?.start()
+    }
+    fun cast(a: ByteArray) { for (g in others.values) if (g.told && g.wants and Wire.WATCH != 0) send(g.at, a) }
+    private fun own(who: InetSocketAddress, kind: Int, b: ByteBuffer) {
+        val s = source ?: return
+        when (kind) { Wire.AGAIN -> s.again(b).forEach { send(who, it) }; Wire.WHOLE -> s.whole(); Wire.TIME -> send(who, Wire.packet(Wire.TIME_IS, 17).putLong(b.long).putLong(Wire.now()).array()) }
+    }
+
+    // ---- what is shown, small
+
+    private var lookAt = 0L
+    private var looks = 0
+    private fun look(who: InetSocketAddress) {
+        val now = System.currentTimeMillis()
+        fun hand(n: Int, jpeg: ByteArray) { val parts = (jpeg.size + Wire.PART - 1) / Wire.PART; if (parts in 1..120) for (p in 0 until parts) { val from = p * Wire.PART; val k = minOf(Wire.PART, jpeg.size - from); send(who, Wire.packet(Wire.LOOKS, 4 + k).put(n.toByte()).put(p.toByte()).put(parts.toByte()).put(jpeg, from, k).array()) } }
+        if (now - lookAt < 700) { if (pictured.second.isNotEmpty()) hand(pictured.first, pictured.second); return }
+        lookAt = now
+        ui.post { screen?.small { jpeg -> thread { pictured = (++looks and 0x7f) to jpeg; hand(pictured.first, jpeg) } } }
+    }
+    @Volatile private var pictured = 0 to ByteArray(0)
+
+    private fun list() { val all = others.values.map { it.name }.sorted(); if (all != guests) ui.post { guests = all } }
+    private fun gone(g: Guest) { ui.post { screen?.far(g.key, g.name, null) { _, _, _ -> }; films() }; list() }
     private fun pad(g: Guest, b: ByteBuffer) {
         b.get(); b.int
         val s = PadState(b.int, b.get().toInt(), FloatArray(6) { b.short / 32767f })
-        ui.post { screen?.far("device:" + g.id, g.name, g.player - 1, s) { strong, weak, ms -> val o = Wire.packet(Wire.RUMBLE, 8).put(0).putShort(strong.toShort()).putShort(weak.toShort()).putShort(ms.coerceAtMost(30_000).toShort()); thread { send(g.at, o.array()) } } }
+        ui.post { screen?.far(g.key, g.name, s) { strong, weak, ms -> val o = Wire.packet(Wire.RUMBLE, 8).put(0).putShort(strong.toShort()).putShort(weak.toShort()).putShort(ms.coerceAtMost(30_000).toShort()); thread { send(g.at, o.array()) } } }
     }
-    private val sweep = object : Runnable { override fun run() { val now = System.currentTimeMillis(); others.values.filter { now - it.seen > 5000 }.forEach { others.remove(it.at); gone(it) }; links.entries.removeAll { now - it.value.second > 5000 }; links.values.map { it.first }.sorted().let { if (it != linked) linked = it }; ui.postDelayed(this, 1000) } }
+    private val sweep = object : Runnable { override fun run() { val now = System.currentTimeMillis(); others.values.filter { now - it.seen > 5000 }.forEach { others.remove(it.at); gone(it) }; films(); links.entries.removeAll { now - it.value.second > 5000 }; links.values.map { it.first }.sorted().let { if (it != linked) linked = it }; ui.postDelayed(this, 1000) } }
 }

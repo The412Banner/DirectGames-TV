@@ -36,7 +36,7 @@ import kotlin.math.abs
  * From the native player of Even Better Xcloud (The412Banner, GPL-3.0); what is said on the four channels
  * is as in Greenlight's player by unknownskl (MIT).
  */
-class Stream(private val context: Context, private val told: Told) : Pads.Way {
+class Stream(private val context: Context, private val told: Told, /** Others may watch. */ private val others: com.directgames.beam.Passed) : Pads.Way {
     /** Comes on any thread. */
     interface Told {
         fun size(width: Int, height: Int)
@@ -48,7 +48,13 @@ class Stream(private val context: Context, private val told: Told) : Pads.Way {
     private val egl = EglBase.create()
     /** When its pictures came: they go past WebRTC, which therefore knows nothing of them. */
     val times = FrameTimes()
-    private val picture = ScreenDecoders(egl.eglBaseContext, { w, h -> told.size(w, h) }, times::add)
+    private val picture = ScreenDecoders(egl.eglBaseContext, { w, h -> told.size(w, h) }, times::add, object : ScreenDecoders.Tap {
+        override fun wanted() = others.wanted
+        override fun picture(data: ByteBuffer, whole: Boolean, mime: String, width: Int, height: Int) { others.comes(mime, width, height); if (others.wanted) others.picture(data, whole) }
+    })
+    /** For somebody who has just begun to watch. */
+    fun wholePicture() { lines?.wholePicture() }
+
     private var sound: JavaAudioDeviceModule? = null
     private var factory: PeerConnectionFactory? = null
     @Volatile private var peer: PeerConnection? = null
@@ -65,7 +71,7 @@ class Stream(private val context: Context, private val told: Told) : Pads.Way {
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context)
             .setFieldTrials("WebRTC-ForcePlayoutDelay/min_ms:0,max_ms:0/WebRTC-ZeroPlayoutDelay/min_pacing:0ms,max_decode_queue_size:8/").createInitializationOptions())
         // As a game's sound, not as a call's: in stereo, and wherever the phone plays its sound.
-        val sound = JavaAudioDeviceModule.builder(context).setUseStereoOutput(true)
+        val sound = JavaAudioDeviceModule.builder(context).setUseStereoOutput(true).setPlaybackSamplesReadyCallback { x -> others.heard(x.data, x.sampleRate, x.channelCount) }
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build()).createAudioDeviceModule()
         this.sound = sound
         val factory = PeerConnectionFactory.builder().setAudioDeviceModule(sound).setVideoDecoderFactory(picture)
@@ -227,6 +233,7 @@ class Stream(private val context: Context, private val told: Told) : Pads.Way {
             thread.scheduleWithFixedDelay({ runCatching { report() } }, 16, 16, TimeUnit.MILLISECONDS)
         }
 
+        fun wholePicture() { runCatching { thread.execute { if (ready) say(control, JSONObject().put("message", "videoKeyframeRequested").put("ifrRequested", true)) } } }
         fun announce(n: Int) { if (n > 0) runCatching { thread.execute { if (ready) pad(n, true) } } }
         fun guide() { runCatching { thread.execute { guideUntil = System.nanoTime() + 200_000_000 } } }
         /** Told at once, but not more often than every 4 ms: a stick sends more than anyone needs. */

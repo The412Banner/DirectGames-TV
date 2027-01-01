@@ -52,7 +52,15 @@ abstract class GameScreen : ComponentActivity() {
     private var focus: AudioFocusRequest? = null
 
     /** A controller at another device. */
-    fun far(key: String, name: String, n: Int, s: PadState?, shake: (Int, Int, Int) -> Unit) { if (playing || s == null) pads?.far(key, name, n, s, shake) }
+    fun far(key: String, name: String, s: PadState?, shake: (Int, Int, Int) -> Unit) { if (playing || s == null) pads?.far(key, name, s, shake) }
+    /** For those who watch from elsewhere; null: this game cannot be watched. */
+    open val source: com.directgames.beam.Source? get() = null
+    /** A small picture of the game, as a JPEG. */
+    fun small(then: (ByteArray) -> Unit) {
+        if (!view.holder.surface.isValid || view.width <= 0 || step != null) return
+        val b = android.graphics.Bitmap.createBitmap(400, (400 * view.height / view.width).coerceIn(100, 400), android.graphics.Bitmap.Config.ARGB_8888)
+        runCatching { android.view.PixelCopy.request(view, b, { r -> if (r == android.view.PixelCopy.SUCCESS) then(java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 72, it) }.toByteArray()); b.recycle() }, ui) }
+    }
     /** Who is which player; the same list for every game. */
     open val seats: List<Seat> get() = pads?.seats().orEmpty()
     open fun assign(key: String, player: Int) { pads?.assign(key, player) }

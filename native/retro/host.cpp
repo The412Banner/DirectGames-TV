@@ -73,7 +73,7 @@ struct State {
     std::map<int, int> outcomes; int ticket = 0;
 
     ANativeWindow* window = nullptr; bool windowChanged = false;
-    ANativeWindow* second = nullptr; bool secondChanged = false; bool split = false;
+    ANativeWindow* second = nullptr; bool secondChanged = false; bool split = false, mirror = false;
     std::atomic<bool> quit{false}, running{false};
     bool paused = false;
     std::atomic<float> speed{1};
@@ -316,7 +316,14 @@ void video(const void* data, unsigned w, unsigned h, size_t pitch) {
 }
 bool quiet() { return S->speed != 1.f; }
 /** The loudest there was, for the log. */
-void hear(const int16_t* d, size_t n) { int m = S->loud; for (size_t i = 0; i < n * 2; i += 7) m = std::max(m, std::abs(int(d[i]))); S->loud = m; }
+std::mutex tapLock; std::vector<int16_t> tapped; std::atomic<bool> tapping{false}; double tapAt = 0;
+void share(const int16_t* d, size_t n) {
+    std::lock_guard l(tapLock); const double step = std::max(1000.0, S->av.timing.sample_rate) / 48000;
+    if (tapped.size() > 48000 * 2 / 4) tapped.clear();
+    for (; tapAt < n; tapAt += step) { const size_t i = size_t(tapAt), k = std::min(i + 1, n - 1); const float f = float(tapAt - i); for (int c = 0; c < 2; c++) tapped.push_back(int16_t(d[i * 2 + c] * (1 - f) + d[k * 2 + c] * f)); }
+    tapAt -= double(n);
+}
+void hear(const int16_t* d, size_t n) { if (tapping && n) share(d, n); int m = S->loud; for (size_t i = 0; i < n * 2; i += 7) m = std::max(m, std::abs(int(d[i]))); S->loud = m; }
 void sound(int16_t l, int16_t r) { static int16_t some[256][2]; static int n = 0; some[n][0] = l; some[n][1] = r; if (++n == 256) { n = 0; hear(some[0], 256); if (!quiet()) S->audio.put(some[0], 256); } }
 size_t sounds(const int16_t* d, size_t n) { hear(d, n); if (!quiet()) S->audio.put(d, n); return n; }
 
@@ -387,6 +394,7 @@ bool perform(const State::Task& t) {
         case host::ONCE: S->once = t.number != 0; S->gl.forget(); return true;
         case host::LOOK: S->look = int(t.number); S->dirty = true; return true;
         case host::SPLIT: S->split = t.number != 0; S->dirty = true; return true;
+        case host::MIRROR: S->mirror = t.number != 0; S->dirty = true; return true;
         case host::KEEP: return keep();
         case host::SAVE: { const size_t n = c.retro_serialize_size(); if (!n) return false; std::vector<uint8_t> b(n); return c.retro_serialize(b.data(), n) && pack(t.text, b.data(), n); }
         case host::LOAD: { auto b = unpack(t.text); return !b.empty() && c.retro_unserialize(b.data(), b.size()); }
@@ -413,6 +421,7 @@ void present() {
     S->same = 0; g.bindWindow();
     // The lower half first: only the first window waits for its display.
     if (S->split && g.showsOther()) { g.mineOther(); g.bindWindow(); g.draw(S->shown, S->shownW, S->shownH, S->texW, S->texH, S->below, S->rotation, S->look, g.otherW, g.otherH, 2); g.swapOther(); g.mine(); g.bindWindow(); }
+    if (S->mirror && !S->split && g.showsOther()) { g.mineOther(); g.bindWindow(); g.draw(S->shown, S->shownW, S->shownH, S->texW, S->texH, S->below, S->rotation, S->look, g.otherW, g.otherH, 0); g.swapOther(); g.mine(); g.bindWindow(); }
     if (g.shows()) g.draw(S->shown, S->shownW, S->shownH, S->texW, S->texH, S->below, S->rotation, S->look, g.winW, g.winH, S->split ? 1 : 0);
     if (S->vulkan) S->vk.drawn();
     g.swap(); S->drawnFrames++;
@@ -546,6 +555,8 @@ std::string host::run(const Start& start) {
     return over("");
 }
 
+void host::tap(bool on) { std::lock_guard l(tapLock); tapped.clear(); tapAt = 0; tapping = on; }
+int host::heard(int16_t* out, int most) { std::lock_guard l(tapLock); const int n = std::min<int>(most, int(tapped.size())) & ~1; std::copy_n(tapped.begin(), n, out); tapped.erase(tapped.begin(), tapped.begin() + n); return n; }
 void host::stop() { std::lock_guard l(life); if (S) { S->quit = true; S->changed.notify_all(); } }
 
 void host::window(ANativeWindow* w) {

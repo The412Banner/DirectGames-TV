@@ -62,6 +62,10 @@ object Wire {
     const val PLAYERS = 21
     /** Television: this one is to be that player. */
     const val ASSIGN = 22
+    /** Device: its number; wants to see small what is shown. */
+    const val LOOK = 23
+    /** Television: number of the picture, part, parts, and a piece of a JPEG. */
+    const val LOOKS = 24
 
     const val VIDEO_HEAD = 1 + 4 + 2 + 2 + 1 + 8 + 8
 
@@ -69,6 +73,34 @@ object Wire {
     fun packet(kind: Int, size: Int = 64): ByteBuffer = ByteBuffer.allocate(size).put(kind.toByte())
     fun ByteBuffer.text(s: String): ByteBuffer { val b = s.toByteArray().let { if (it.size > 200) it.copyOf(200) else it }; return put(b.size.toByte()).put(b) }
     fun ByteBuffer.text(): String { val b = ByteArray(get().toInt() and 0xff); get(b); return String(b) }
+}
+
+/** Cuts pictures of a video into packets, and keeps the last ones for what gets lost. */
+class Cutter {
+    private val sent = arrayOfNulls<Array<ByteArray>>(256)
+    private var number = 0
+    fun cut(b: ByteBuffer, made: Long, packed: Long, key: Boolean): Array<ByteArray>? {
+        val parts = (b.remaining() + Wire.PART - 1) / Wire.PART
+        if (parts !in 1..0xffff) return null
+        val n = number++
+        val all = Array(parts) { p ->
+            val size = minOf(Wire.PART, b.remaining())
+            val a = ByteArray(Wire.VIDEO_HEAD + size)
+            ByteBuffer.wrap(a).put(Wire.VIDEO.toByte()).putInt(n).putShort(p.toShort()).putShort(parts.toShort()).put(if (key) 1 else 0).putLong(made).putLong(packed)
+            b.get(a, Wire.VIDEO_HEAD, size)
+            a
+        }
+        synchronized(sent) { sent[n % sent.size] = all }
+        return all
+    }
+    /** What [Wire.AGAIN] asks for, after its kind. */
+    fun again(b: ByteBuffer): List<ByteArray> {
+        val n = b.int; val count = b.get().toInt() and 0xff
+        val all = synchronized(sent) { sent[(n and 0x7fffffff) % sent.size] } ?: return emptyList()
+        // Overwritten by a later one already.
+        if (ByteBuffer.wrap(all[0], 1, 4).int != n) return emptyList()
+        return (0 until count).mapNotNull { all.getOrNull(b.short.toInt() and 0xffff) }
+    }
 }
 
 /** Somebody with a controller: [key] is the same each time, [where] says where it is. [player] from 0, -1 = plays not. [number]: how the television counts it. */

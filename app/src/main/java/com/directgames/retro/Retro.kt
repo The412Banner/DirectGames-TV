@@ -24,11 +24,14 @@ object Retro {
     @JvmStatic external fun message(): String?
     @JvmStatic external fun stats(out: FloatArray)
     @JvmStatic external fun rumble(port: Int): Int
+    /** Keeps what is heard for somebody else, and hands it out: stereo at 48000. */
+    @JvmStatic external fun tap(on: Boolean)
+    @JvmStatic external fun heard(out: ShortArray): Int
     /** Messages of the host and the engine go to this file. */
     @JvmStatic external fun log(file: String)
 
     const val PAUSE = 1; const val RESUME = 2; const val RESET = 3; const val SPEED = 4; const val SAVE = 5; const val LOAD = 6; const val DISC = 7; const val LOOK = 8
-    const val VOLUME = 9; const val SHOT = 10; const val DEVICE = 11; const val CHEATS = 12; const val KEEP = 13; const val LATENCY = 14; const val ONCE = 15; const val SPLIT = 16
+    const val VOLUME = 9; const val SHOT = 10; const val DEVICE = 11; const val CHEATS = 12; const val KEEP = 13; const val LATENCY = 14; const val ONCE = 15; const val SPLIT = 16; const val MIRROR = 17
 
     /** Waits for an order; false when it failed or took too long. */
     fun done(what: Int, number: Float = 0f, text: String = "", patience: Long = 8000): Boolean {

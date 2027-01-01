@@ -28,6 +28,7 @@ class StreamActivity : GameScreen(), Stream.Told {
     private var size = 0 to 0
     private var delay = 0
     private var muted = false
+    override val source by lazy { com.directgames.beam.Passed(title) { stream?.wholePicture() } }
     private val alive = Executors.newSingleThreadScheduledExecutor()
 
     override fun onCreate(state: Bundle?) {
@@ -44,7 +45,7 @@ class StreamActivity : GameScreen(), Stream.Told {
             try {
                 Cloud.start(intent.getStringExtra("stream")!!, { s -> ui.post { if (step != null) step = s } }) { !leaving }
                 ui.post { if (step != null) step = "Connecting…" }
-                val s = Stream(this, this)
+                val s = Stream(this, this, source)
                 synchronized(this) { stream = s; s.screen(surface) }
                 ui.post { pads = Pads(s, menu = ::open).apply { connect() } }
                 s.connect(Cloud::ask)

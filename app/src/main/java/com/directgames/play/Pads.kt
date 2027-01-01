@@ -66,11 +66,11 @@ class Pads(private val way: Way, /** Each controller has a number of its own, an
     private fun open(n: Int) { if (n >= 0 && !opened[n]) { opened[n] = true; way.open(n) } }
     private fun out(s: State) = if (each) s.number else s.player
 
-    private fun take(key: String, name: String, where: String, device: Int?, wish: Int? = null): State? {
+    private fun take(key: String, name: String, where: String, device: Int?): State? {
         val number = (0 until SEATS - 1).firstOrNull { n -> all.none { it.number == n } } ?: return null
         val s = State(key, name, where, number, device)
         // What was chosen for it once; else the first free player. The remote takes nobody's place.
-        s.player = Settings.player(key) ?: wish?.takeIf { w -> all.none { it !== remote && it.player == w } } ?: (0 until PLACES).firstOrNull { n -> all.none { it !== remote && it.player == n } } ?: -1
+        s.player = Settings.player(key) ?: (0 until PLACES).firstOrNull { n -> all.none { it !== remote && it.player == n } } ?: -1
         all += s; open(out(s)); publish(out(s)); changed()
         return s
     }
@@ -89,10 +89,10 @@ class Pads(private val way: Way, /** Each controller has a number of its own, an
     @Synchronized fun note(device: Int) { (all.firstOrNull { it.device == device } ?: remote.takeIf { !isPad(InputDevice.getDevice(device)) })?.usedAt = System.currentTimeMillis() }
 
     /** A controller at another device; null when it is gone. */
-    @Synchronized fun far(key: String, name: String, n: Int, s: PadState?, shake: (Int, Int, Int) -> Unit) {
+    @Synchronized fun far(key: String, name: String, s: PadState?, shake: (Int, Int, Int) -> Unit) {
         val at = all.firstOrNull { it.key == key }
         if (s == null) { if (at != null) { all -= at; at.rest(); publish(out(at)); changed() }; return }
-        val p = at ?: take(key, name, name, null, n) ?: return
+        val p = at ?: take(key, name, name, null) ?: return
         p.shake = shake
         if (s.buttons != 0) p.usedAt = System.currentTimeMillis()
         p.buttons = s.buttons; p.keys = s.cross; s.axes.copyInto(p.axes)

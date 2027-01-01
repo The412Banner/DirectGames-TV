@@ -49,7 +49,8 @@ class Receiver(context: Context, private val post: (ByteArray, Int) -> Unit, pri
     fun hello(h: Hello): Boolean {
         if (h.width !in 64..4096 || h.height !in 64..4096 || !h.mime.startsWith("video/")) return false
         format = MediaFormat.createVideoFormat(h.mime, h.width, h.height).apply {
-            setByteBuffer("csd-0", ByteBuffer.wrap(h.head))
+            // Some videos bring it along in each whole picture.
+            if (h.head.isNotEmpty()) setByteBuffer("csd-0", ByteBuffer.wrap(h.head))
             setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709); setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED); setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
         }
         android.util.Log.i("beam", "${h.name} sends ${h.mime} ${h.width}x${h.height}")
@@ -283,6 +284,7 @@ class Receiver(context: Context, private val post: (ByteArray, Int) -> Unit, pri
 
 /** What a device says about the game it sends. */
 class Hello(val width: Int, val height: Int, val fps: Int, val name: String, val id: String, val game: String, val mime: String, val head: ByteArray) {
+    fun write(): ByteArray { val b = Wire.packet(Wire.HELLO, 1400).putInt(Wire.VERSION).putShort(width.toShort()).putShort(height.toShort()).put(fps.toByte()).text(name).text(id).text(game).text(mime).putShort(head.size.toShort()).put(head); return b.array().copyOf(b.position()) }
     companion object {
         /** After the kind; null: of another version. */
         fun read(b: ByteBuffer): Hello? { if (b.int != Wire.VERSION) return null; val w = b.short.toInt(); val h = b.short.toInt(); val f = b.get().toInt(); return Hello(w, h, f, b.text(), b.text(), b.text(), b.text(), ByteArray(b.short.toInt()).also { b.get(it) }) }
