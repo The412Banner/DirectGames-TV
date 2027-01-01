@@ -201,7 +201,7 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
     fun sound(s: ShortArray, n: Int) { if (!ready) return; val b = Wire.packet(Wire.SOUND, 5 + n * 2).putInt(sounds++); for (i in 0 until n) b.putShort(s[i]); send(b.array()) }
     fun numbers(on: Boolean) { repeat(2) { send(byteArrayOf(Wire.NUMBERS.toByte(), if (on) 1 else 0)) } }
 
-    fun rumble(n: Int, strong: Int, weak: Int, ms: Int) { if (ready) { val b = Wire.packet(Wire.RUMBLE, 8).put(n.toByte()).putShort(strong.toShort()).putShort(weak.toShort()).putShort(ms.coerceAtMost(30_000).toShort()); send(b.array()) } }
+    fun rumble(n: Int, strong: Int, weak: Int, ms: Int) { if (ready) { val b = Wire.packet(Wire.RUMBLE, 8).put(n.toByte()).putShort(strong.toShort()).putShort(weak.toShort()).putShort(ms.coerceAtMost(30_000).toShort()); hand.post { send(b.array()) } } }
 
     fun close(why: String? = null) {
         synchronized(this) { if (!open) return; open = false }

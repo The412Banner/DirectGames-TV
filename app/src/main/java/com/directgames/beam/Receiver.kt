@@ -255,14 +255,16 @@ class Receiver(context: Context, private val post: (ByteArray, Int) -> Unit, pri
     override fun tell(n: Int, buttons: Int, lx: Float, ly: Float, rx: Float, ry: Float, l2: Float, r2: Float, directions: Int) {
         val b = Wire.packet(Wire.PAD, 27).put(n.toByte()).putInt(count++).putInt(buttons).put(directions.toByte())
         for (v in floatArrayOf(lx, ly, rx, ry, l2, r2)) b.putShort((v.coerceIn(-1f, 1f) * 32767).toInt().toShort())
-        send(b.array(), b.position())
+        runCatching { outbox.execute { send(b.array(), b.position()) } }
     }
+    /** Android lets nobody send on the main thread, where the controllers are heard. */
+    private val outbox = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     fun close(why: String? = null) {
         synchronized(this) { if (!open) return; open = false }
         repeat(3) { runCatching { post(byteArrayOf(Wire.BYE.toByte()), 1) } }
         hand.post { end(); worker.quitSafely() }
-        sound.close()
+        sound.close(); outbox.shutdown()
         runCatching { wifi?.release() }
         told.over(why)
     }
