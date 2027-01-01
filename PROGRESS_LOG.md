@@ -1,5 +1,13 @@
 # Progress log
 
+## 2027-01-01 4:50 PM EST: 0.8.0, 25 more systems (branch feat/more-systems, then main)
+- **Why:** user order 1:34 PM: the extra systems, and the TV gets the app only with all of them in. 0.7.0 was made public at 1:37 PM.
+- **Built:** 78ae9c79, app run 53202492948 green (app + tests): 59 systems, keys of a plugged-in keyboard for home computers (RetroKeys.kt), the button for an engine's own keyboard in the menu, one-of-several BIOS files (Neo Geo CD). APK sha256 dae53b1b...a976.
+- **Device-proven on the Odin in the app:** C64, VIC-20, Amiga, Atari ST, Atari 8-bit, MSX, DOS, ZX Spectrum, Amstrad CPC, Vectrex, Game & Watch, Pokemon Mini, SuperGrafx, Atari 5200, Supervision (free games, own small programs, or the machine's start screen); a keyboard's space bar in a C64 game; the message for a missing BIOS (Intellivision). Engine alone: Plus/4, PC-98, Mega Duck start.
+- **NOT tried:** the 32-bit engines (only the TV can); games on Intellivision, Odyssey 2, Channel F, PC-FX, Neo Geo CD, CD-i, X68000 (no BIOS files here).
+- **Lessons:** an X68000 engine without its BIOS crashes, so the app asks first; a comment line in an m3u keeps VICE from starting; only the TV runs 32-bit programs, none of the handhelds does.
+- **Open:** the user tries it on the TV, then release.yml with run 53202492948, tag v0.8.0, draft off.
+
 ## 2027-01-01 1:25 PM EST: 0.7.0, made ready for a first release (branch feat/release-setup)
 - **Why:** user order 1:12 PM: signing key, updater, project page, release; 1:16 PM: the rest of the consoles.
 - **Built:** core/Updates.kt + ui/UpdatePage.kt (after DirectGames: GitHub releases, "## Highlights", fingerprint; looks every 6 hours, button at the top, "Look for an update" in the settings; loads, then goes on to install); own key (sign.sh, secrets DGTV_KEYSTORE_*), app.yml signs each build with it, release.yml publishes a finished run byte for byte (draft by default). Retro lists all 34 consoles: those without games are dimmed and tell which files they take. README, screenshots, docs/releases/0.7.0.md.

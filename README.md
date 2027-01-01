@@ -29,27 +29,33 @@ Sign in by scanning a code with your phone; no password is typed on the TV. You 
 <p align="center"><img src="docs/screenshots/xbox.jpg" alt="The list of Xbox games" width="720" /></p>
 <p align="center"><img src="docs/screenshots/forza.jpg" alt="Forza Horizon 6 streamed to the television" width="720" /></p>
 
-### Old consoles
+### Old consoles and home computers
 
-34 consoles, with the engines RetroArch uses, loaded when you first need one. Pick a folder on the box or a USB stick, or send games from your phone or PC through a page in its browser. Covers come by themselves. You bring your own games and BIOS files.
+59 systems, with the engines RetroArch uses, loaded when you first need one. Pick a folder on the box or a USB stick, or send games from your phone or PC through a page in its browser. Covers come by themselves. You bring your own games and BIOS files.
 
 <p align="center"><img src="docs/screenshots/consoles.jpg" alt="The consoles" width="720" /></p>
+<p align="center"><img src="docs/screenshots/systems.jpg" alt="Home computers and less common consoles" width="720" /></p>
 
 Hold Select and Start, or press Back on the remote, for the menu: save and load, speed, looks, picture shape, engine settings.
 
 <p align="center"><img src="docs/screenshots/menu.jpg" alt="The menu in a running game" width="720" /></p>
 
 <details>
-<summary><b>All 34 consoles</b> (tap to expand)</summary>
+<summary><b>All 59 systems</b> (tap to expand)</summary>
 
 | | |
 |---|---|
-| **Nintendo** | NES, Famicom Disk System, Super Nintendo, Nintendo 64, GameCube\*, Wii\*, Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, Virtual Boy |
+| **Nintendo** | NES, Famicom Disk System, Super Nintendo, Nintendo 64, GameCube\*, Wii\*, Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, Virtual Boy, Pokémon Mini, Game & Watch |
 | **Sega** | SG-1000, Master System, Game Gear, Genesis, Sega CD, Sega 32X, Saturn, Dreamcast |
 | **Sony** | PlayStation, PlayStation 2\*, PSP |
-| **Other** | Arcade, Neo Geo, Neo Geo Pocket, TurboGrafx-16, TurboGrafx-CD, Atari 2600, Atari 7800, Atari Lynx, Atari Jaguar, ColecoVision, 3DO, WonderSwan |
+| **Atari** | 2600, 5200, 7800, Lynx, Jaguar, 8-bit computers, ST |
+| **NEC and SNK** | TurboGrafx-16, TurboGrafx-CD, SuperGrafx, PC-FX, Neo Geo, Neo Geo CD, Neo Geo Pocket |
+| **More consoles** | Arcade, 3DO, CD-i\*, ColecoVision, Intellivision, Odyssey 2, Vectrex, Channel F, WonderSwan, Supervision, Mega Duck |
+| **Home computers** | Commodore 64, VIC-20, Plus/4, Amiga, MSX, DOS, ZX Spectrum, Amstrad CPC, Sharp X68000, PC-98 |
 
 \* Only on a 64-bit Android with more than 5 GB of memory. Nintendo 64, Dreamcast, Saturn and PSP start with a small picture on weaker boxes and run as well as the box allows.
+
+Some systems need a BIOS file of your own; their page says which. Home computers take a plugged-in keyboard, and most have one on the screen: the game's menu names the button for it.
 
 </details>
 
