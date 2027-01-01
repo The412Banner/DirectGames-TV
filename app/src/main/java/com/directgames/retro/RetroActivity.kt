@@ -43,7 +43,7 @@ class RetroActivity : GameScreen() {
         val g = RetroGames.games.firstOrNull { it.id == intent.getStringExtra("game") }
         if (g == null || state != null) { finish(); return }
         game = g; core = RetroGames.core(g)
-        pads = Pads(RetroPad(g), ::open).apply { connect() }
+        pads = Pads(RetroPad(g), menu = ::open).apply { connect() }
         ui.post(tick)
         thread(name = "retro") { play(g) }
     }
@@ -129,6 +129,7 @@ class RetroActivity : GameScreen() {
             Line("Disc", now = "${about.optInt("disc") + 1} of $discs", choices = (0 until discs).map { "$it" to "Disc ${it + 1}" }, chosen = "${about.optInt("disc")}") { v -> thread { val ok = Retro.done(Retro.DISC, v.toFloat()); ui.post { tell(if (ok) "Disc ${v.toInt() + 1}" else "That did not work") } } }.takeIf { discs > 1 },
             Line("Engine settings", page = { settings(g, about) }),
             Line("Engine", now = core.title, choices = g.system.cores.filter { it in RetroGames.offered }.map { it to Consoles.cores.getValue(it).title }, chosen = core.id) { v -> RetroGames.core(g.console, v); tell("From the next start") }.takeIf { g.system.cores.count { it in RetroGames.offered } > 1 },
+            players(),
             Line("Numbers on the screen", now = if (Settings.numbers) "On" else "Off") { Settings.numbers(!Settings.numbers) },
             Line("Restart") { Retro.order(Retro.RESET, 0f, ""); close() },
             Line("End game", bad = true) { quit() },

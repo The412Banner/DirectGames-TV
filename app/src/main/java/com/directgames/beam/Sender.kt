@@ -35,6 +35,9 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
         fun times(t: String)
         /** Somebody at the television has to allow it first. */
         fun asks() {}
+        /** The controllers at the television. */
+        fun seats(all: List<Seat>) {}
+        fun assign(key: String, player: Int) {}
         fun over(why: String?)
     }
 
@@ -64,7 +67,7 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
     /** The last pictures in parts, for what gets lost. */
     private val sent = arrayOfNulls<Array<ByteArray>>(KEPT)
     private var number = 0
-    private var rate = if (most > 0) minOf(most, 20_000_000) else 20_000_000
+    private var rate = if (most > 0) most else minOf(MOST, width * height * 14)
     private var heardAt = System.currentTimeMillis()
 
     /** Not on the main thread. */
@@ -90,7 +93,7 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
             if (quick) {
                 setInteger(MediaFormat.KEY_PRIORITY, 0)
                 setInteger(MediaFormat.KEY_LATENCY, 1)
-                setInteger(MediaFormat.KEY_OPERATING_RATE, fps * 2)
+                setInteger(MediaFormat.KEY_OPERATING_RATE, fps * 4)
                 if (Build.VERSION.SDK_INT >= 29) setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
                 setInteger("vendor.qti-ext-enc-low-latency.enable", 1)
             }
@@ -148,6 +151,7 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
 
     private fun film(b: ByteBuffer, made: Long, key: Boolean) {
         val packed = Wire.now()
+        heal(packed - made, packed)
         val parts = (b.remaining() + Wire.PART - 1) / Wire.PART
         if (parts > 0xffff) return
         val n = number++
@@ -161,6 +165,22 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
         synchronized(sent) { sent[n % KEPT] = all }
         for (a in all) send(a)
     }
+
+    /**
+     * While a game needs the whole device the video chip falls behind, and as pictures come as fast as it works it
+     * never catches up: everything would stay late for good. So it gets none for a moment, until its queue is empty.
+     */
+    private var late = 0
+    private var resting = false
+    private var restedAt = 0L
+    private fun heal(age: Long, now: Long) {
+        if (resting) { if (age < 45_000 || now - restedAt > 400_000) { resting = false; suspend(false) }; return }
+        late = if (age > 60_000) late + 1 else 0
+        if (late >= 8 && now - restedAt > 1_500_000) { late = 0; resting = true; restedAt = now; suspend(true); hand.postDelayed({ if (resting) { resting = false; suspend(false) } }, 400) }
+    }
+    private fun suspend(on: Boolean) { runCatching { codec?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_SUSPEND, if (on) 1 else 0) }) } }
+
+    fun players(all: List<Seat>) { val j = Seat.write(all); hand.post { send(byteArrayOf(Wire.PLAYERS.toByte()) + j) } }
 
     private fun hear() {
         val a = ByteArray(1500); val p = DatagramPacket(a, a.size); val socket = socket ?: return
@@ -183,6 +203,8 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
                 repeat(count) { all.getOrNull(b.short.toInt() and 0xffff)?.let { send(it) } }
             }
             Wire.ASKS -> if (!asked) { asked = true; asking = true; told.asks() }
+            Wire.SEATS -> told.seats(Seat.read(b))
+            Wire.ASSIGN -> told.assign(b.text(), b.get().toInt())
             Wire.WHOLE -> whole()
             Wire.TIME -> { val t = b.long; val o = Wire.packet(Wire.TIME_IS, 17).putLong(t).putLong(Wire.now()); send(o.array()) }
             Wire.PAD -> { val n = b.get().toInt(); b.int; val buttons = b.int; val directions = b.get().toInt(); val axes = FloatArray(6) { b.short / 32767f }; told.pad(n, buttons, axes, directions) }
@@ -192,8 +214,11 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
     }
 
     /** Less when the network loses much, slowly more when it does not. */
+    private var good = 0
     private fun adapt(lost: Int, parts: Int) {
-        val now = when { lost > 8 && lost * 50 > parts -> (rate * 0.75).toInt(); lost * 500 < parts -> rate + 1_000_000; else -> rate }.coerceIn(LEAST, if (most > 0) most else MOST)
+        // Up in few steps: each change costs the video chip a moment.
+        good = if (lost * 500 < parts) good + 1 else 0
+        val now = when { lost > 8 && lost * 50 > parts -> (rate * 0.75).toInt(); good >= 6 -> { good = 0; rate + 5_000_000 }; else -> rate }.coerceIn(LEAST, if (most > 0) most else MOST)
         if (now == rate) return
         rate = now
         runCatching { codec?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, now) }) }

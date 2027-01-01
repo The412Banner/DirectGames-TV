@@ -124,7 +124,8 @@ object Hub {
         val r = Receiver(c, { b, n -> send(who, b, n) }, object : Receiver.Told {
             private val s get() = screen as? BeamActivity
             override fun shows() { s?.shows() }
-            override fun rumble(n: Int, strong: Int, weak: Int, ms: Int) { if (n < 4) screen?.shake(n, strong, weak, ms) }
+            override fun rumble(n: Int, strong: Int, weak: Int, ms: Int) { if (n < 8) screen?.shake(n, strong, weak, ms) }
+            override fun players(all: List<Seat>) { s?.players(all) }
             override fun times(t: Times) { android.util.Log.i("beam", "$t"); s?.times(t) }
             override fun over(why: String?) { left = from; leftAt = System.currentTimeMillis(); receiver = null; from = null; problem = why; s?.over(why) }
         })
@@ -150,11 +151,11 @@ object Hub {
         list()
     }
     private fun list() { val all = others.values.sortedBy { it.player }.map { if (it.player > 0) "${it.name} · Player ${it.player}" else it.name }; if (all != guests) ui.post { guests = all } }
-    private fun gone(g: Guest) { if (g.player > 0) ui.post { screen?.far(g.player - 1, null) { _, _, _ -> } }; list() }
+    private fun gone(g: Guest) { if (g.player > 0) ui.post { screen?.far("device:" + g.id, g.name, g.player - 1, null) { _, _, _ -> } }; list() }
     private fun pad(g: Guest, b: ByteBuffer) {
         b.get(); b.int
         val s = PadState(b.int, b.get().toInt(), FloatArray(6) { b.short / 32767f })
-        ui.post { screen?.far(g.player - 1, s) { strong, weak, ms -> val o = Wire.packet(Wire.RUMBLE, 8).put(0).putShort(strong.toShort()).putShort(weak.toShort()).putShort(ms.coerceAtMost(30_000).toShort()); thread { send(g.at, o.array()) } } }
+        ui.post { screen?.far("device:" + g.id, g.name, g.player - 1, s) { strong, weak, ms -> val o = Wire.packet(Wire.RUMBLE, 8).put(0).putShort(strong.toShort()).putShort(weak.toShort()).putShort(ms.coerceAtMost(30_000).toShort()); thread { send(g.at, o.array()) } } }
     }
     private val sweep = object : Runnable { override fun run() { val now = System.currentTimeMillis(); others.values.filter { now - it.seen > 5000 }.forEach { others.remove(it.at); gone(it) }; links.entries.removeAll { now - it.value.second > 5000 }; links.values.map { it.first }.sorted().let { if (it != linked) linked = it }; ui.postDelayed(this, 1000) } }
 }

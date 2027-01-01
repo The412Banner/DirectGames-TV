@@ -25,10 +25,19 @@ class BeamActivity : GameScreen() {
         if (r == null || state != null) { finish(); return }
         receiver = r
         step = "Connecting…"
-        pads = Pads(r, ::open).apply { connect() }
+        pads = Pads(r, each = true, ::open).apply { changed = ::tellSeats; connect() }
+        ui.post(again)
     }
 
+    /** The device decides who is which player; here is its list. */
+    private var theirs by androidx.compose.runtime.mutableStateOf<List<com.directgames.beam.Seat>>(emptyList())
+    override val seats get() = theirs
+    override fun assign(key: String, player: Int) { theirs = theirs.map { if (it.key == key) it.copy(player = player) else it }; receiver?.assign(key, player) }
+    private fun tellSeats() { pads?.let { receiver?.seats(it.seats()) } }
+    private val again = object : Runnable { override fun run() { tellSeats(); ui.postDelayed(this, 1000) } }
+
     // On any thread
+    fun players(all: List<com.directgames.beam.Seat>) { ui.post { theirs = all } }
     fun shows() { ui.post { step = null } }
     fun times(t: Times) { ui.post { numbers = "${t.fps.roundToInt()} FPS · ${t.all.roundToInt()} ms · ${t.mbit.roundToInt()} Mbit/s" } }
     fun over(why: String?) { ui.post { if (!leaving) { if (why == null) end() else { close(); step = null; problem = why } } } }
@@ -37,7 +46,7 @@ class BeamActivity : GameScreen() {
 
     override fun lines() = listOf(
         Line("Resume") { close() },
-        *Hub.guests.map { Line(it) }.toTypedArray(),
+        players(),
         Line("Numbers on the screen", now = if (Settings.numbers) "On" else "Off") { Settings.numbers(!Settings.numbers) },
         Line("Stop", bad = true) { quit() },
     )

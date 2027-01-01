@@ -56,6 +56,12 @@ object Wire {
     const val NUMBERS = 18
     /** Device, every second or so: its number and name. It will show its games here; none runs yet. */
     const val LINK = 19
+    /** Television: the controllers there as JSON, each with its number for [PAD]. See [Seat]. */
+    const val SEATS = 20
+    /** Device: who is which player in its game, as JSON; the television shows the same list. */
+    const val PLAYERS = 21
+    /** Television: this one is to be that player. */
+    const val ASSIGN = 22
 
     const val VIDEO_HEAD = 1 + 4 + 2 + 2 + 1 + 8 + 8
 
@@ -63,6 +69,16 @@ object Wire {
     fun packet(kind: Int, size: Int = 64): ByteBuffer = ByteBuffer.allocate(size).put(kind.toByte())
     fun ByteBuffer.text(s: String): ByteBuffer { val b = s.toByteArray().let { if (it.size > 200) it.copyOf(200) else it }; return put(b.size.toByte()).put(b) }
     fun ByteBuffer.text(): String { val b = ByteArray(get().toInt() and 0xff); get(b); return String(b) }
+}
+
+/** Somebody with a controller: [key] is the same each time, [where] says where it is. [player] from 0, -1 = plays not. [number]: how the television counts it. */
+data class Seat(val key: String, val name: String, val where: String, val player: Int, val number: Int = 0, val busy: Boolean = false) {
+    fun toJson(): org.json.JSONObject = org.json.JSONObject().put("k", key).put("n", name).put("w", where).put("p", player).put("i", number).put("b", busy)
+    companion object {
+        const val REMOTE = "remote"
+        fun write(all: List<Seat>): ByteArray = org.json.JSONArray(all.map { it.toJson() }).toString().toByteArray()
+        fun read(b: ByteBuffer): List<Seat> { val a = org.json.JSONArray(String(ByteArray(b.remaining()).also { b.get(it) })); return (0 until minOf(a.length(), 16)).map { a.getJSONObject(it) }.map { Seat(it.getString("k"), it.getString("n"), it.getString("w"), it.optInt("p"), it.optInt("i"), it.optBoolean("b")) } }
+    }
 }
 
 /** How long things took in the last second, in milliseconds on average, and what was lost. */

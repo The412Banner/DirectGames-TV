@@ -26,6 +26,7 @@ class Receiver(context: Context, private val post: (ByteArray, Int) -> Unit, pri
         fun rumble(n: Int, strong: Int, weak: Int, ms: Int)
         fun times(t: Times)
         fun over(why: String?)
+        fun players(all: List<Seat>) {}
     }
 
     private val wifi = lock(context)
@@ -66,6 +67,7 @@ class Receiver(context: Context, private val post: (ByteArray, Int) -> Unit, pri
             // Another one's question, where several watch.
             Wire.TIME_IS -> { val t = b.long; if (synchronized(asked) { asked.remove(t) }) clock(at - t, b.long - (t + at) / 2) }
             Wire.SOUND -> sound.take(b)
+            Wire.PLAYERS -> told.players(Seat.read(b))
             Wire.RUMBLE -> told.rumble(b.get().toInt(), b.short.toInt() and 0xffff, b.short.toInt() and 0xffff, b.short.toInt() and 0xffff)
             Wire.BYE -> close(null)
         }
@@ -176,7 +178,7 @@ class Receiver(context: Context, private val post: (ByteArray, Int) -> Unit, pri
     /** Null before the old one is gone. */
     fun surface(s: Surface?) { if (!open) return; val done = java.util.concurrent.CountDownLatch(1); hand.post { surface = s; if (s == null) end() else begin(); done.countDown() }; if (s == null) done.await(800, java.util.concurrent.TimeUnit.MILLISECONDS) }
 
-    private fun end() { val c = codec ?: return; codec = null; held = -1; android.view.Choreographer.getInstance().removeFrameCallback(drawn); inputs.clear(); synchronized(waiting) { waiting.clear() }; synchronized(pictures) { pictures.clear(); next = -1 }; runCatching { c.stop() }; runCatching { c.release() } }
+    private fun end() { val c = codec ?: return; codec = null; held.clear(); android.view.Choreographer.getInstance().removeFrameCallback(drawn); inputs.clear(); synchronized(waiting) { waiting.clear() }; synchronized(pictures) { pictures.clear(); next = -1 }; runCatching { c.stop() }; runCatching { c.release() } }
 
     private fun begin() {
         val f = format ?: return; val s = surface ?: return
@@ -196,7 +198,7 @@ class Receiver(context: Context, private val post: (ByteArray, Int) -> Unit, pri
         fun set(c: MediaCodec, f: MediaFormat) { c.setCallback(Show(), hand); c.configure(f, s, null, 0) }
         try { set(c, quick) } catch (e: Exception) { android.util.Log.w("beam", "not the quick way: $e"); c.release(); c = MediaCodec.createByCodecName(name); set(c, f) }
         c.setOnFrameRenderedListener({ _, time, at -> shown(time, at / 1000) }, hand)
-        c.start(); codec = c; held = -1; free = true
+        c.start(); codec = c; held.clear(); free = true
         android.view.Choreographer.getInstance().postFrameCallback(drawn)
         android.util.Log.i("beam", "shows with $name")
         send(byteArrayOf(Wire.READY.toByte()))
@@ -207,7 +209,7 @@ class Receiver(context: Context, private val post: (ByteArray, Int) -> Unit, pri
         override fun onInputBufferAvailable(c: MediaCodec, i: Int) { if (c === codec) { inputs.addLast(i); feed.run() } }
         override fun onOutputBufferAvailable(c: MediaCodec, i: Int, info: MediaCodec.BufferInfo) {
             marks.get(info.presentationTimeUs)?.decoded = Wire.now()
-            if (free) { free = false; give(c, i) } else { if (held >= 0) { runCatching { c.releaseOutputBuffer(held, false) }; skipped++ }; held = i }
+            if (free && held.isEmpty()) { free = false; give(c, i) } else { held.addLast(i); if (held.size > 3) drop(c) }
             if (!first) { first = true; told.shows() }
         }
         override fun onError(c: MediaCodec, e: MediaCodec.CodecException) { android.util.Log.w("beam", e); if (c === codec) { end(); begin() } }
@@ -216,19 +218,24 @@ class Receiver(context: Context, private val post: (ByteArray, Int) -> Unit, pri
     private var first = false
 
     /**
-     * At most one picture for each time the display is drawn, and of two the newer one. The display takes them one
-     * after the other and throws none away; whatever has queued up there once would stay for good.
+     * At most one picture for each time the display is drawn: the display takes them one after the other and throws
+     * none away, so whatever has queued up there once would stay for good. Of two that come together the second waits
+     * for the next time, which looks smoother than leaving one out. Only when one always waits, it is left out.
      */
     private var free = true
-    private var held = -1
-    private var skipped = 0
+    private val held = ArrayDeque<Int>()
+    private var waits = 0
     private val drawn = object : android.view.Choreographer.FrameCallback {
         override fun doFrame(t: Long) {
             val c = codec ?: return
             android.view.Choreographer.getInstance().postFrameCallback(this)
-            if (held >= 0) { give(c, held); held = -1 } else free = true
+            if (held.isEmpty()) { free = true; waits = 0; return }
+            give(c, held.removeFirst())
+            waits = if (held.isEmpty()) 0 else waits + 1
+            if (waits > 12) { waits = 0; drop(c) }
         }
     }
+    private fun drop(c: MediaCodec) { runCatching { c.releaseOutputBuffer(held.removeFirst(), false) } }
     private fun give(c: MediaCodec, i: Int) { runCatching { c.releaseOutputBuffer(i, true) } }
 
     // ---- how long it took
@@ -259,6 +266,10 @@ class Receiver(context: Context, private val post: (ByteArray, Int) -> Unit, pri
     }
     /** Android lets nobody send on the main thread, where the controllers are heard. */
     private val outbox = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    /** Who is at the controllers here. */
+    fun seats(all: List<Seat>) { val j = Seat.write(all); runCatching { outbox.execute { send(byteArrayOf(Wire.SEATS.toByte()) + j) } } }
+    fun assign(key: String, player: Int) { runCatching { outbox.execute { val b = Wire.packet(Wire.ASSIGN, 230).text(key).put(player.toByte()); send(b.array(), b.position()) } } }
 
     fun close(why: String? = null) {
         synchronized(this) { if (!open) return; open = false }

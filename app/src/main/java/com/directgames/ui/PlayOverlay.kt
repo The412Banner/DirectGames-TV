@@ -50,7 +50,7 @@ import com.directgames.play.GameScreen
     }
     if (a.menu) {
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF20B0F1A), Color(0x660B0F1A)))))
-        Lines(a.title, Modifier.padding(start = EDGE - 12.dp, top = EDGE_TOP, bottom = EDGE_TOP).width(430.dp), { a.close() }, a::lines)
+        Lines(a.title, Modifier.padding(start = EDGE - 12.dp, top = EDGE_TOP, bottom = EDGE_TOP).width(430.dp), { a.close() }, { a.lines() })
     }
     if (Settings.numbers && step == null && problem == null && a.numbers.isNotEmpty())
         Text(a.numbers, Modifier.align(Alignment.TopEnd).padding(top = EDGE_TOP, end = EDGE).background(Color(0x99000000), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp), fontSize = 14.sp)

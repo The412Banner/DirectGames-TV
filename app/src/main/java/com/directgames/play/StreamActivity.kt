@@ -46,7 +46,7 @@ class StreamActivity : GameScreen(), Stream.Told {
                 ui.post { if (step != null) step = "Connecting…" }
                 val s = Stream(this, this)
                 synchronized(this) { stream = s; s.screen(surface) }
-                ui.post { pads = Pads(s, ::open).apply { connect() } }
+                ui.post { pads = Pads(s, menu = ::open).apply { connect() } }
                 s.connect(Cloud::ask)
             } catch (e: Exception) {
                 android.util.Log.w("DirectGames-TV", "stream", e)
@@ -81,6 +81,7 @@ class StreamActivity : GameScreen(), Stream.Told {
     override fun lines() = listOf(
         Line("Resume") { close() },
         Line("Xbox button") { close(); ui.postDelayed({ stream?.guide() }, 150) },
+        players(),
         Line("Sound", now = if (muted) "Off" else "On") { muted = !muted; stream?.mute(muted) },
         Line("Numbers on the screen", now = if (Settings.numbers) "On" else "Off") { Settings.numbers(!Settings.numbers) },
         Line("End game", bad = true) { quit() },

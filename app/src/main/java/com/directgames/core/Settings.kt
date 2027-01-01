@@ -25,6 +25,9 @@ object Settings {
     /** Devices the user has let in. */
     val allowed: Set<String> get() = kept.getStringSet("allowed", emptySet()).orEmpty()
     fun allow(id: String) { kept.edit().putStringSet("allowed", allowed + id).apply() }
+    /** Which player a controller is, where the user has said so; -1 = none. */
+    fun player(key: String): Int? = if (kept.contains("player:$key")) kept.getInt("player:$key", 0) else null
+    fun player(key: String, n: Int) { kept.edit().putInt("player:$key", n).apply() }
     fun forgetDevices() { kept.edit().remove("allowed").apply() }
     /** What devices know this television by, whatever it is called. */
     fun number(make: () -> String): String = kept.getString("number", null) ?: make().also { kept.edit().putString("number", it).commit() }

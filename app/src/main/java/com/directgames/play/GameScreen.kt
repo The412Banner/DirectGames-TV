@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import com.directgames.beam.Hub
+import com.directgames.beam.Seat
 import com.directgames.core.Box
 import com.directgames.core.Paths
 import com.directgames.core.Settings
@@ -51,7 +52,11 @@ abstract class GameScreen : ComponentActivity() {
     private var focus: AudioFocusRequest? = null
 
     /** A controller at another device. */
-    fun far(n: Int, s: PadState?, shake: (Int, Int, Int) -> Unit) { if (playing || s == null) pads?.far(n, s, shake) }
+    fun far(key: String, name: String, n: Int, s: PadState?, shake: (Int, Int, Int) -> Unit) { if (playing || s == null) pads?.far(key, name, n, s, shake) }
+    /** Who is which player; the same list for every game. */
+    open val seats: List<Seat> get() = pads?.seats().orEmpty()
+    open fun assign(key: String, player: Int) { pads?.assign(key, player) }
+    protected fun players() = Line("Players", page = { seats.map { s -> Line(s.name + if (s.where != "TV" && s.where != s.name) " · ${s.where}" else "", now = (if (s.busy) "●  " else "") + if (s.player < 0) "Off" else "Player ${s.player + 1}", choices = (0..3).map { "$it" to "Player ${it + 1}" } + ("-1" to "Off"), chosen = "${s.player}") { assign(s.key, it.toInt()) } } })
     fun shake(n: Int, strong: Int, weak: Int, ms: Int) { pads?.vibrate(n, strong, weak, ms) }
     override fun onStart() { super.onStart(); Hub.screen = this; Hub.start(this) }
     override fun onStop() { super.onStop(); if (Hub.screen === this) Hub.screen = null; Hub.stop() }
@@ -103,11 +108,14 @@ abstract class GameScreen : ComponentActivity() {
     fun tell(what: String) { note = what; ui.removeCallbacks(quiet); ui.postDelayed(quiet, 2500) }
     private val quiet = Runnable { note = null }
 
+    /** Goes up with each button in the menu: the list of players shows whose it was. */
+    var pressed by androidx.compose.runtime.mutableIntStateOf(0); private set
     private val playing get() = !menu && step == null && problem == null && !leaving
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         if (playing && pads?.key(e) == true) return true
         // The button that opened the menu closes it. Left alone, Android would take it for the way to its home screen.
+        if (menu && e.action == KeyEvent.ACTION_DOWN) { pads?.note(e.deviceId); pressed++ }
         if (e.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) { if (menu && e.action == KeyEvent.ACTION_UP && !e.isCanceled) close(); return true }
         return super.dispatchKeyEvent(Pads.plain(e))
     }
