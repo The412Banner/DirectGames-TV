@@ -1,5 +1,11 @@
 # Progress log
 
+## 2026-12-31 9:47 PM EST: on the living room onn 4K Pro (Android 14, 32-bit)
+- 0.1 (6373ccf8), then 0.1.1 (7959845a) installed, hashes compared. Device-proven: opens in about 1 s, storage question, test games and covers found, Super Mario World and Crash Bandicoot: Warped at 60 FPS (the second also in its 3D hub, played by the user with a controller), menu, save slot, end with automatic save, no crash in the log.
+- 0.1.1: white highlight, the remote comes back to where it was, whole covers.
+- NOT tested yet: Xbox sign-in with an account, streaming, loading a save, sending games from a phone, USB stick, other consoles.
+- Builds: native parts, compiled code and Gradle's setup are cached (run 53077775245 is the first with it).
+
 ## 2026-12-31 9:33 PM EST: first green build 6373ccf8 (main), NOT device-tested
 - CI run 53075955984: app + tests green. APK 13.7 MB, both ABIs, TV tile; sha256 a62d6458…0232, staged on the Odin as Download/DirectGames-TV-0.1-6373ccf8.apk. Installed nowhere.
 - Checked from here: Microsoft's code sign-in, its catalog, the cloud list (565 games) and libretro's 32-bit engines answer.
