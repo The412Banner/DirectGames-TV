@@ -26,6 +26,7 @@ import kotlinx.coroutines.withContext
 
 @Composable fun Home() {
     var game by remember { mutableStateOf<XboxGame?>(null) }
+    var back by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF141B30), Night, Night)))) {
         // The page below stays, so that the remote is where it was.
@@ -37,9 +38,9 @@ import kotlinx.coroutines.withContext
                 Spacer(Modifier.weight(1f))
                 Xbox.name?.let { Text(it, color = Pale, fontSize = 15.sp, maxLines = 1) }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) { when (Settings.tab) { 0 -> XboxPage { game = it }; 1 -> RetroPage(); else -> SettingsPage() } }
+            Box(Modifier.weight(1f).fillMaxWidth()) { when (Settings.tab) { 0 -> XboxPage(back) { game = it }; 1 -> RetroPage(); else -> SettingsPage() } }
         }
-        game?.let { g -> GamePage(g) { game = null } }
+        game?.let { g -> GamePage(g) { game = null; back++ } }
     }
     focus.takes()
 }

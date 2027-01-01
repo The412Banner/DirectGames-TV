@@ -47,7 +47,11 @@ import kotlin.concurrent.thread
 sealed interface RetroView { data class Games(val c: Console) : RetroView; data object Add : RetroView; data object Send : RetroView }
 
 object Retro {
-    var view by mutableStateOf<RetroView?>(null)
+    var view by mutableStateOf<RetroView?>(null); private set
+    /** Where the remote goes back to on the page with the consoles. */
+    var last by mutableStateOf<String?>(null)
+    fun open(v: RetroView) { last = when (v) { is RetroView.Games -> v.c.id; RetroView.Add -> "add"; RetroView.Send -> "send" }; view = v }
+    fun back() { view = null }
     private val life = MainScope()
     /** Looks through the folders again, then for covers. */
     fun look(console: String? = null) { life.launch { withContext(Dispatchers.IO) { runCatching { RetroGames.look() }.onFailure { android.util.Log.w("DirectGames-TV", "look", it) } }; thread(name = "covers") { RetroArt.all(console) } } }
@@ -56,7 +60,7 @@ object Retro {
 @Composable fun RetroPage() {
     val c = LocalContext.current
     var allowed by remember { mutableStateOf(Volumes.allowed(c)) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { allowed = Volumes.allowed(c); if (allowed) Retro.look() }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { allowed = Volumes.allowed(c); if (allowed) { Retro.last = "add"; Retro.look() } }
     if (!allowed) {
         Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
             Title("Games of old consoles")
@@ -70,6 +74,10 @@ object Retro {
 }
 
 @Composable private fun Shelves() {
+    val focus = remember { FocusRequester() }
+    val last0 = remember { Retro.last }
+    if (last0 != null) focus.takes()
+    fun at(key: String) = if (key == last0) Modifier.focusRequester(focus) else Modifier
     val c = LocalContext.current
     val games = RetroGames.games.filter { it.system.playable }
     val by = remember(games) { games.groupBy { it.console } }
@@ -77,11 +85,11 @@ object Retro {
     LazyVerticalGrid(GridCells.Adaptive(190.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = EDGE, end = EDGE, top = 10.dp, bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.padding(vertical = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Pill("Add a folder") { Retro.view = RetroView.Add }
-                Pill("Send from phone or PC") { Retro.view = RetroView.Send }
+                Pill("Add a folder", modifier = at("add")) { Retro.open(RetroView.Add) }
+                Pill("Send from phone or PC", modifier = at("send")) { Retro.open(RetroView.Send) }
                 Pill("Look again") { Retro.look() }
                 val l = RetroGames.looking
-                Text(if (l != null) "Looking in $l…" else if (games.isEmpty()) "No games yet" else "${games.size} games", color = Pale, fontSize = 14.sp, maxLines = 1)
+                Text(if (l != null) "Looking in $l…" else if (games.isEmpty()) "No games yet" else games(games.size), color = Pale, fontSize = 14.sp, maxLines = 1)
             }
         }
         if (last.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -91,9 +99,9 @@ object Retro {
             }
         }
         items(Consoles.all.filter { it.id in by }, key = { it.id }) { s ->
-            Column(Modifier.fillMaxWidth().height(104.dp).choice(onClick = { Retro.view = RetroView.Games(s) }).background(Brush.linearGradient(listOf(Color(s.colour), Color(s.colour).copy(alpha = 0.45f)))).padding(16.dp), Arrangement.Bottom) {
+            Column(at(s.id).fillMaxWidth().height(104.dp).choice(onClick = { Retro.open(RetroView.Games(s)) }).background(Brush.linearGradient(listOf(Color(s.colour), Color(s.colour).copy(alpha = 0.45f)))).padding(16.dp), Arrangement.Bottom) {
                 Text(s.title, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${by.getValue(s.id).size} games", color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
+                Text(games(by.getValue(s.id).size), color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
             }
         }
     }
@@ -106,15 +114,15 @@ object Retro {
     val games = RetroGames.games.filter { it.console == s.id }
     val focus = remember { FocusRequester() }
     focus.takes(s.id)
-    BackHandler { Retro.view = null }
+    BackHandler { Retro.back() }
     LaunchedEffect(s.id) { thread { RetroArt.all(s.id) } }
     LazyVerticalGrid(GridCells.Adaptive(126.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = EDGE, end = EDGE, top = 10.dp, bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Pill("‹ Consoles") { Retro.view = null }
+                Pill("‹ Consoles") { Retro.back() }
                 Title(s.title)
                 val missing = RetroGames.missing(s)
-                Text(if (missing.isNotEmpty()) "needs a BIOS file: " + missing.joinToString { it.name.substringAfterLast('/') } else "${games.size} games", color = if (missing.isEmpty()) Pale else Bad, fontSize = 15.sp, maxLines = 1)
+                Text(if (missing.isNotEmpty()) "needs a BIOS file: " + missing.joinToString { it.name.substringAfterLast('/') } else games(games.size), color = if (missing.isEmpty()) Pale else Bad, fontSize = 15.sp, maxLines = 1)
             }
         }
         items(games, key = { it.id }) { g -> Box(if (g.id == games.first().id) Modifier.focusRequester(focus) else Modifier) { GameCover(g) { RetroActivity.open(c, g) } } }
@@ -124,9 +132,9 @@ object Retro {
 /** Walks through the box's folders. */
 @Composable private fun Folders() {
     val c = LocalContext.current
-    fun inside(d: File): List<Line> = listOf(Line("Use this folder") { RetroGames.add(d); Retro.view = null; Retro.look() }) +
+    fun inside(d: File): List<Line> = listOf(Line("Use this folder") { RetroGames.add(d); Retro.back(); Retro.look() }) +
         d.listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith(".") && it.name != "Android" }.sortedBy { it.name.lowercase() }.map { f -> Line(f.name, page = { inside(f) }) }
-    Lines("Where are your games?", Modifier.padding(horizontal = EDGE - 12.dp).widthIn(max = 640.dp).fillMaxHeight(), { Retro.view = null }) { Volumes.all(c).map { (n, d) -> Line(n, page = { inside(d) }) } }
+    Lines("Where are your games?", Modifier.padding(horizontal = EDGE - 12.dp).widthIn(max = 640.dp).fillMaxHeight(), { Retro.back() }) { Volumes.all(c).map { (n, d) -> Line(n, page = { inside(d) }) } }
 }
 
 @Composable private fun Send() {
@@ -136,7 +144,7 @@ object Retro {
     val ui = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     val drop = remember { Drop { n, p -> ui.post { file = n; part = p; if (p >= 1f) { count++; Retro.look() } } } }
     DisposableEffect(Unit) { onDispose { drop.close() } }
-    BackHandler { Retro.view = null }
+    BackHandler { Retro.back() }
     val address = remember { runCatching { drop.address }.getOrNull() }
     Row(Modifier.fillMaxSize().padding(horizontal = EDGE), Arrangement.spacedBy(56.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         if (address == null) Text("This box is not in a network", color = Bad, fontSize = 18.sp) else {
@@ -150,7 +158,7 @@ object Retro {
                 Spacer(Modifier.height(18.dp))
                 val focus = remember { FocusRequester() }
                 focus.takes()
-                Large("Done", Modifier.focusRequester(focus)) { Retro.view = null }
+                Large("Done", Modifier.focusRequester(focus)) { Retro.back() }
             }
         }
     }

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -54,8 +56,12 @@ fun Modifier.choice(shape: Shape = RoundedCornerShape(12.dp), grow: Float = 1.05
     val on by inside.collectIsFocusedAsState()
     val size by animateFloatAsState(if (on) grow else 1f, tween(110), label = "")
     LaunchedEffect(on) { if (on) onFocus() }
-    zIndex(if (on) 1f else 0f).graphicsLayer { scaleX = size; scaleY = size }.border(3.dp, if (on) Cyan else Color.Transparent, shape).clip(shape).clickable(inside, null, onClick = onClick)
+    zIndex(if (on) 1f else 0f).graphicsLayer { scaleX = size; scaleY = size }.border(3.dp, if (on) Color.White else Color.Transparent, shape).clip(shape).clickable(inside, null, onClick = onClick)
 }
+
+/** The remote stays on this page until it is closed, whatever lies beneath it. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+fun Modifier.keeps(): Modifier = focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
 
 /** Gets the remote once the page stands. */
 @Composable fun FocusRequester.takes(key: Any? = Unit) = LaunchedEffect(key) { repeat(10) { delay(40); if (runCatching { requestFocus() }.isSuccess) return@LaunchedEffect } }
@@ -67,6 +73,8 @@ fun Modifier.choice(shape: Shape = RoundedCornerShape(12.dp), grow: Float = 1.05
     Box(modifier.choice(RoundedCornerShape(14.dp), 1.06f, onClick = onClick).background(if (main) Brush.horizontalGradient(listOf(Cyan, Color(0xFF38BDF8))) else Brush.horizontalGradient(listOf(Color(0xFF1C2438), Color(0xFF1C2438)))).padding(horizontal = 30.dp, vertical = 13.dp), Alignment.Center) { Text(text, color = if (main) Ink else Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp) }
 
 @Composable fun Title(text: String, modifier: Modifier = Modifier) = Text(text, modifier, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+fun games(n: Int) = if (n == 1) "1 game" else "$n games"
 
 private val GAMES = Brush.horizontalGradient(listOf(Color(0xFF7C7BFF), Cyan))
 @Composable fun Name() = Text(buildAnnotatedString { append("Direct"); withStyle(SpanStyle(brush = GAMES)) { append("Games") }; withStyle(SpanStyle(color = Pale)) { append("-TV") } }, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)

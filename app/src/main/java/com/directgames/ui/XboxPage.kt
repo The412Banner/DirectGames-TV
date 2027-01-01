@@ -60,6 +60,8 @@ object Xbox {
     var problem by mutableStateOf<String?>(null); private set
     var filter by mutableIntStateOf(0)
     var query by mutableStateOf("")
+    /** The cover that was opened last: the remote goes back there. */
+    var last by mutableStateOf("")
     /** Goes on when a page is left. */
     val life = kotlinx.coroutines.MainScope()
     private const val AFRESH = 6 * 3_600_000L
@@ -76,7 +78,11 @@ object Xbox {
     fun signOut() { life.launch { withContext(Dispatchers.IO) { runCatching { Cloud.forget() }; Account.signOut(); Catalog.forget() }; name = null; shelf = null; problem = null; filter = 0; query = "" } }
 }
 
-@Composable fun XboxPage(onGame: (XboxGame) -> Unit) {
+/** [back]: goes up when a game's page was closed. */
+@Composable fun XboxPage(back: Int, onGame: (XboxGame) -> Unit) {
+    val focus = remember { FocusRequester() }
+    if (back > 0) focus.takes(back)
+    fun at(key: String) = if (key == Xbox.last) Modifier.focusRequester(focus) else Modifier
     if (Xbox.name == null) { SignIn(); return }
     val shelf = Xbox.shelf
     if (shelf == null) {
@@ -93,17 +99,17 @@ object Xbox {
         if (recent.isNotEmpty() && Xbox.query.isBlank() && Xbox.filter == 0) item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 Title("Recently played", Modifier.padding(bottom = 8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(5.dp)) { items(recent, key = { it.stream }) { g -> Wide(g) { onGame(g) } } }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(5.dp)) { items(recent, key = { it.stream }) { g -> Wide(g, at("r" + g.stream)) { Xbox.last = "r" + g.stream; onGame(g) } } }
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.padding(vertical = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 listOf("All", "Game Pass", "My games").forEachIndexed { i, t -> Pill(t, Xbox.filter == i) { Xbox.filter = i } }
                 Search(Xbox.query) { Xbox.query = it }
-                Text(if (Xbox.loading) "Looking for new games…" else "${shown.size} games", color = Pale, fontSize = 14.sp, maxLines = 1)
+                Text(if (Xbox.loading) "Looking for new games…" else games(shown.size), color = Pale, fontSize = 14.sp, maxLines = 1)
             }
         }
-        items(shown, key = { it.product }) { g -> Cover(g.name, g.cover) { onGame(g) } }
+        items(shown, key = { it.product }) { g -> Cover(g.name, g.cover, modifier = at(g.product)) { Xbox.last = g.product; onGame(g) } }
     }
 }
 
@@ -119,20 +125,20 @@ object Xbox {
 }
 
 /** A game's cover, its name below it. [picture]: an address or a file. */
-@Composable fun Cover(name: String, picture: Any?, ratio: Float = 0.68f, onClick: () -> Unit) = Column {
-    Box(Modifier.fillMaxWidth().aspectRatio(ratio).choice(RoundedCornerShape(10.dp), 1.07f, onClick = onClick).background(Panel), Alignment.Center) {
+@Composable fun Cover(name: String, picture: Any?, ratio: Float = 0.68f, modifier: Modifier = Modifier, onClick: () -> Unit) = Column {
+    Box(modifier.fillMaxWidth().aspectRatio(ratio).choice(RoundedCornerShape(10.dp), 1.07f, onClick = onClick).background(Panel), Alignment.Center) {
         Text(name, Modifier.padding(8.dp), fontSize = 14.sp, textAlign = TextAlign.Center, color = Pale, maxLines = 5)
         if (picture != null) AsyncImage(picture, name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
     Text(name, Modifier.padding(top = 7.dp), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
-@Composable private fun Wide(g: XboxGame, onClick: () -> Unit) = Box(Modifier.width(236.dp).aspectRatio(16f / 9).choice(RoundedCornerShape(12.dp), onClick = onClick).background(Panel)) {
+@Composable private fun Wide(g: XboxGame, modifier: Modifier, onClick: () -> Unit) = Box(modifier.width(236.dp).aspectRatio(16f / 9).choice(RoundedCornerShape(12.dp), onClick = onClick).background(Panel)) {
     AsyncImage(g.wide?.replace("w=1280", "w=480") ?: g.cover, g.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     Text(g.name, Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))).padding(start = 12.dp, end = 12.dp, top = 22.dp, bottom = 9.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
-@Composable fun GamePage(g: XboxGame, onBack: () -> Unit) = Box(Modifier.fillMaxSize().background(Night)) {
+@Composable fun GamePage(g: XboxGame, onBack: () -> Unit) = Box(Modifier.keeps().fillMaxSize().background(Night)) {
     val c = LocalContext.current
     val focus = remember { FocusRequester() }
     focus.takes()
