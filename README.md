@@ -33,7 +33,7 @@ Sign in by scanning a code with your phone; no password is typed on the TV. You 
 
 34 consoles, with the engines RetroArch uses, loaded when you first need one. Pick a folder on the box or a USB stick, or send games from your phone or PC through a page in its browser. Covers come by themselves. You bring your own games and BIOS files.
 
-<p align="center"><img src="docs/screenshots/retro.jpg" alt="Games of old consoles" width="720" /></p>
+<p align="center"><img src="docs/screenshots/consoles.jpg" alt="The consoles" width="720" /></p>
 
 Hold Select and Start, or press Back on the remote, for the menu: save and load, speed, looks, picture shape, engine settings.
 

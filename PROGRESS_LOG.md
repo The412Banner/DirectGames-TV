@@ -4,7 +4,10 @@
 - **Why:** user order 1:12 PM: signing key, updater, project page, release; 1:16 PM: the rest of the consoles.
 - **Built:** core/Updates.kt + ui/UpdatePage.kt (after DirectGames: GitHub releases, "## Highlights", fingerprint; looks every 6 hours, button at the top, "Look for an update" in the settings; loads, then goes on to install); own key (sign.sh, secrets DGTV_KEYSTORE_*), app.yml signs each build with it, release.yml publishes a finished run byte for byte (draft by default). Retro lists all 34 consoles: those without games are dimmed and tell which files they take. README, screenshots, docs/releases/0.7.0.md.
 - **Facts:** all consoles of DirectGames were in already, but one was only seen with a game. PlayStation 2 has no 32-bit engine; GameCube and Wii would be far too slow there.
-- **Resume:** test on the Odin (hand-over from the test key with the lineage in the key's folder, seeded update), then main, then release.yml. The updater finds nothing while the repository is private.
+- **CI:** run 53179872737 (5e7a6af8) green: app + tests. APK sha256 66e9a318…9479.
+- **Device-proven on the Odin** (on a screen of its own, 1280x720): hand-over copy over 0.6.1 with its data, the published copy over that; a made-up 0.7.1 was found, its page shown, a public file loaded, its fingerprint right, and refused by Android as it was another app; the list of all consoles; a console without games. No crash.
+- **NOT tried:** Android's own question and a whole update to a newer version (needs a second release); anything of 0.7.0 on the TV.
+- **Resume:** release.yml with run 53179872737 and tag v0.7.0 (draft). The updater finds nothing while the repository is private: making it public is the user's word.
 
 ## 2026-12-31 11:38 PM EST: resume point
 - On the TV: 0.6.1 a104216f. On the Odin: DirectGames feat/play-on-tv 315f44cd. Nothing is building.
