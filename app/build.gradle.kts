@@ -7,7 +7,7 @@ plugins {
 android {
     namespace = "com.directgames"
     compileSdk = 36
-    System.getenv("ANDROID_NDK_LATEST_HOME")?.let { ndkPath = it }
+    System.getenv("ANDROID_NDK_LATEST_HOME")?.let { ndkVersion = it.substringAfterLast('/') }
 
     defaultConfig {
         applicationId = "com.directgames.tv"
