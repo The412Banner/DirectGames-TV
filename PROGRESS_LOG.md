@@ -1,5 +1,11 @@
 # Progress log
 
+## 2027-01-01 1:25 PM EST: 0.7.0, made ready for a first release (branch feat/release-setup)
+- **Why:** user order 1:12 PM: signing key, updater, project page, release; 1:16 PM: the rest of the consoles.
+- **Built:** core/Updates.kt + ui/UpdatePage.kt (after DirectGames: GitHub releases, "## Highlights", fingerprint; looks every 6 hours, button at the top, "Look for an update" in the settings; loads, then goes on to install); own key (sign.sh, secrets DGTV_KEYSTORE_*), app.yml signs each build with it, release.yml publishes a finished run byte for byte (draft by default). Retro lists all 34 consoles: those without games are dimmed and tell which files they take. README, screenshots, docs/releases/0.7.0.md.
+- **Facts:** all consoles of DirectGames were in already, but one was only seen with a game. PlayStation 2 has no 32-bit engine; GameCube and Wii would be far too slow there.
+- **Resume:** test on the Odin (hand-over from the test key with the lineage in the key's folder, seeded update), then main, then release.yml. The updater finds nothing while the repository is private.
+
 ## 2026-12-31 11:38 PM EST: resume point
 - On the TV: 0.6.1 a104216f. On the Odin: DirectGames feat/play-on-tv 315f44cd. Nothing is building.
 - Next: DiRT Showdown again (smoothness, sound), "The same as this device", players, an Xbox game watched; then translations, README and pictures, release on the user's word.
