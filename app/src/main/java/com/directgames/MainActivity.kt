@@ -26,6 +26,8 @@ class App : Application(), ImageLoaderFactory {
 class MainActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        // Opened anew over a game that waits, as the button after an installation does: the game is what was meant.
+        if (!isTaskRoot && intent.action == android.content.Intent.ACTION_MAIN) { finish(); return }
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         RetroGames.open(this)
         if (state == null) Xbox.open()

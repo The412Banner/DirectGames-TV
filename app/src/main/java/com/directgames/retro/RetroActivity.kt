@@ -82,13 +82,16 @@ class RetroActivity : GameScreen() {
         ui.post { look(value("look")?.toIntOrNull() ?: 0); if (step != null) step = null }
     }
 
+    /** A PlayStation's engine asks for a BIOS at every start, though it has one of its own and games run with that. */
+    private fun matters(said: String) = !(core.id == "pcsx_rearmed" && "BIOS file found" in said)
+
     private val tick = object : Runnable {
         private var round = 0
         override fun run() {
             if (alive) {
                 Retro.stats(stats)
                 if (stats[6] > 0.1f && stats[6] != own) { own = stats[6]; fit() }
-                if (round++ % 10 == 0) { numbers = "${stats[1].roundToInt()} FPS · ${stats[4].toInt()} × ${stats[5].toInt()}"; Retro.message()?.let(::tell) }
+                if (round++ % 10 == 0) { numbers = "${stats[1].roundToInt()} FPS · ${stats[4].toInt()} × ${stats[5].toInt()}"; Retro.message()?.takeIf(::matters)?.let(::tell) }
                 for (n in 0 until Pads.PLACES) rumble(n, Retro.rumble(n))
             }
             ui.postDelayed(this, 100)

@@ -68,7 +68,12 @@ fun Modifier.keeps(): Modifier = focusProperties { onExit = { cancelFocusChange(
 fun Modifier.starts(first: FocusRequester): Modifier = focusProperties { onEnter = { runCatching { first.requestFocus() } } }.focusGroup()
 
 /** Gets the remote once the page stands. */
-@Composable fun FocusRequester.takes(key: Any? = Unit) = LaunchedEffect(key) { repeat(10) { delay(40); if (runCatching { requestFocus() }.isSuccess) return@LaunchedEffect } }
+@Composable fun FocusRequester.takes(key: Any? = Unit) {
+    // A page that came up while another app was in front gets it when it is seen.
+    val seen = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    var done by remember(key) { mutableStateOf(false) }
+    LaunchedEffect(key, seen) { if (seen && !done) repeat(10) { delay(40); if (runCatching { requestFocus() }.isSuccess) { done = true; return@LaunchedEffect } } }
+}
 
 @Composable fun Pill(text: String, on: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) =
     Box(modifier.choice(RoundedCornerShape(50), 1.06f, onClick = onClick).background(if (on) Cyan else Color(0xFF1C2438)).padding(horizontal = 20.dp, vertical = 9.dp), Alignment.Center) { Text(text, color = if (on) Ink else Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1) }
