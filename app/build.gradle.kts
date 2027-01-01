@@ -32,7 +32,9 @@ android {
             signingConfig = signingConfigs.getByName("test")
         }
     }
-    externalNativeBuild { cmake { path = file("../native/retro/CMakeLists.txt"); version = "3.22.1" } }
+    // Finished native parts from an earlier run, when their source is the same (app.yml).
+    val ready = file("ready")
+    if (ready.isDirectory) sourceSets["main"].jniLibs.srcDir(ready) else externalNativeBuild { cmake { path = file("../native/retro/CMakeLists.txt"); version = "3.22.1" } }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

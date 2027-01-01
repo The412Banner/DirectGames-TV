@@ -3,3 +3,4 @@ build/
 .cxx/
 *.apk
 *.log
+app/ready/
