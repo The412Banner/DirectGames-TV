@@ -40,6 +40,7 @@ import kotlinx.coroutines.withContext
             }
             Box(Modifier.weight(1f).fillMaxWidth()) { when (Settings.tab) { 0 -> XboxPage(back) { game = it }; 1 -> RetroPage(); 2 -> DevicePage(); else -> SettingsPage() } }
         }
+        AskDevice()
         game?.let { g -> GamePage(g) { game = null; back++ } }
     }
     focus.takes()
@@ -57,6 +58,7 @@ import kotlinx.coroutines.withContext
                 Line("Numbers on the screen", now = if (Settings.numbers) "On" else "Off") { Settings.numbers(!Settings.numbers) },
                 Line("Swap A/B and X/Y", now = if (Settings.swap) "On" else "Off") { Settings.swap(!Settings.swap) },
                 Line("Game folders", now = "${RetroGames.folders.size}", page = { RetroGames.folders.map { f -> Line(f.path, now = Consoles.of(f.console)?.title, page = if (f.path == RetroGames.roms.path) null else ({ listOf(Line("Remove from the list", bad = true) { RetroGames.remove(f) }) })) } }),
+                Line("Forget all devices", bad = true) { Settings.forgetDevices() }.takeIf { Settings.allowed.isNotEmpty() },
                 Line("Engines", now = "${Consoles.cores.values.count(RetroEngines::here)}", page = { Consoles.cores.values.filter(RetroEngines::here).map { e -> Line(e.title, now = "${RetroEngines.size(e) / 1_000_000} MB", page = { listOf(Line("Delete", bad = true) { RetroEngines.remove(e) }) }) }.ifEmpty { listOf(Line("They come with the first game") {}) } }),
                 Line("About", page = { about(c) }),
             )

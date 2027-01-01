@@ -39,7 +39,8 @@ class Pads(private val way: Way, private val menu: () -> Unit) {
         }
     }
 
-    private class State(val device: Int) {
+    private class State(val device: Int, /** One at another device: its player there. */ val far: Int = -1) {
+        var shake: ((Int, Int, Int) -> Unit)? = null
         var buttons = 0
         var keys = 0
         var hat = 0
@@ -59,11 +60,25 @@ class Pads(private val way: Way, private val menu: () -> Unit) {
 
     private fun place(device: Int): Int {
         places.indexOfFirst { it?.device == device }.let { if (it >= 0) return it }
-        val free = places.indexOfFirst { it == null || InputDevice.getDevice(it.device) == null }
+        val free = places.indexOfFirst { it == null || it.far < 0 && InputDevice.getDevice(it.device) == null }
         if (free < 0) return -1
         places[free] = State(device)
         open(free)
         return free
+    }
+
+    /** A controller at another device, as player [n] (from 0); null when it is gone. */
+    @Synchronized fun far(n: Int, s: PadState?, shake: (Int, Int, Int) -> Unit) {
+        var at = places.indexOfFirst { it?.far == n }
+        if (s == null) { if (at >= 0) { places[at]!!.let { it.buttons = 0; it.keys = 0; it.axes.fill(0f) }; publish(at); places[at] = null }; return }
+        if (at < 0) {
+            at = if (places.getOrNull(n).let { it == null || it.far < 0 && InputDevice.getDevice(it.device) == null }) n else places.indexOfFirst { it == null }
+            if (at < 0) return
+            places[at] = State(-1, n); open(at)
+        }
+        val p = places[at]!!; p.shake = shake
+        p.buttons = s.buttons; p.keys = s.cross; s.axes.copyInto(p.axes)
+        publish(at)
     }
 
     /** Takes in what is here. The first place counts as plugged in from the start: many games look only once. */
@@ -163,6 +178,7 @@ class Pads(private val way: Way, private val menu: () -> Unit) {
     /** Both motors from 0 to 65535. */
     fun vibrate(n: Int, strong: Int, weak: Int, ms: Int) {
         val p = places.getOrNull(n) ?: return
+        p.shake?.let { it(strong, weak, ms); return }
         val device = InputDevice.getDevice(p.device) ?: return
         val stop = strong < 512 && weak < 512
         p.vibrating = !stop
@@ -182,6 +198,9 @@ class Pads(private val way: Way, private val menu: () -> Unit) {
         }
     }
 }
+
+/** What a controller does: buttons and directions as in [Pads.Way], left stick, right stick, triggers. */
+class PadState(val buttons: Int, val cross: Int, val axes: FloatArray)
 
 /**
  * The two triggers of a controller. Some send how far they are pressed, some only that they are, and some say they

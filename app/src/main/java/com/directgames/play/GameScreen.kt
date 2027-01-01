@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
+import com.directgames.beam.Hub
 import com.directgames.core.Box
 import com.directgames.core.Paths
 import com.directgames.core.Settings
@@ -48,6 +49,12 @@ abstract class GameScreen : ComponentActivity() {
     protected val ui = Handler(Looper.getMainLooper())
     protected var leaving = false
     private var focus: AudioFocusRequest? = null
+
+    /** A controller at another device. */
+    fun far(n: Int, s: PadState?, shake: (Int, Int, Int) -> Unit) { if (playing || s == null) pads?.far(n, s, shake) }
+    fun shake(n: Int, strong: Int, weak: Int, ms: Int) { pads?.vibrate(n, strong, weak, ms) }
+    override fun onStart() { super.onStart(); Hub.screen = this; Hub.start(this) }
+    override fun onStop() { super.onStop(); if (Hub.screen === this) Hub.screen = null; Hub.stop() }
 
     abstract fun lines(): List<Line>
     abstract fun surface(s: Surface?)

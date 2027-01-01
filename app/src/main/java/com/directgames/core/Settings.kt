@@ -22,6 +22,12 @@ object Settings {
     /** A with B and X with Y. */
     var swap by mutableStateOf(false); private set
     fun swap(on: Boolean) { swap = on; kept.edit().putBoolean("swap", on).apply() }
+    /** Devices the user has let in. */
+    val allowed: Set<String> get() = kept.getStringSet("allowed", emptySet()).orEmpty()
+    fun allow(id: String) { kept.edit().putStringSet("allowed", allowed + id).apply() }
+    fun forgetDevices() { kept.edit().remove("allowed").apply() }
+    /** What devices know this television by, whatever it is called. */
+    fun number(make: () -> String): String = kept.getString("number", null) ?: make().also { kept.edit().putString("number", it).commit() }
     var tab by mutableStateOf(0); private set
     fun tab(n: Int) { tab = n; kept.edit().putInt("tab", n).apply() }
 }

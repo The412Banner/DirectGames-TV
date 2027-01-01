@@ -8,7 +8,7 @@ import java.nio.ByteBuffer
  * DirectGames-TV.
  */
 object Wire {
-    const val VERSION = 1
+    const val VERSION = 2
     /** Where a television listens. A device asks every address of the home network for it: some boxes never say their name by themselves, and some routers keep that from others. */
     const val PORT = 47_821
     /** A packet as large as goes through any network in one piece. */
@@ -35,8 +35,25 @@ object Wire {
 
     /** Device: is there a television? */
     const val WHO = 12
-    /** Television: its name, and whether it shows something already. */
+    /** Television: [READY_FOR_MORE], [SHOWS] or [PLAYS], its name, its number, the game. */
     const val HERE = 13
+    const val READY_FOR_MORE = 0
+    /** A game of a device, which others can watch. */
+    const val SHOWS = 1
+    /** One of its own. */
+    const val PLAYS = 2
+    /** Another device, once a second: its number and name, and what it wants: [PLAY] with a controller, [WATCH], or both. */
+    const val JOIN = 14
+    const val PLAY = 1
+    const val WATCH = 2
+    /** Television to that: which player it is (0 = none), whether there is a picture, the game. */
+    const val JOINED = 15
+    /** Device: number, then stereo sound at 48000, 16 bit. */
+    const val SOUND = 16
+    /** Television: the user there has not allowed this device yet. */
+    const val ASKS = 17
+    /** Device: whether the television shows its numbers. */
+    const val NUMBERS = 18
 
     const val VIDEO_HEAD = 1 + 4 + 2 + 2 + 1 + 8 + 8
 

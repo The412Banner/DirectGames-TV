@@ -54,5 +54,6 @@ import com.directgames.play.GameScreen
     }
     if (Settings.numbers && step == null && problem == null && a.numbers.isNotEmpty())
         Text(a.numbers, Modifier.align(Alignment.TopEnd).padding(top = EDGE_TOP, end = EDGE).background(Color(0x99000000), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp), fontSize = 14.sp)
+    AskDevice()
     a.note?.let { Text(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 44.dp).background(Color(0xE0101A2C), RoundedCornerShape(50)).padding(horizontal = 22.dp, vertical = 10.dp), fontSize = 16.sp, textAlign = TextAlign.Center) }
 }

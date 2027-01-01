@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.Surface
-import com.directgames.beam.Beam
+import com.directgames.beam.Hub
 import com.directgames.beam.Receiver
 import com.directgames.beam.Times
 import com.directgames.core.Settings
@@ -16,21 +16,20 @@ class BeamActivity : GameScreen() {
     companion object { fun open(c: Context) = c.startActivity(Intent(c, BeamActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 
     private var receiver: Receiver? = null
-    override val title get() = Beam.hello?.first.orEmpty()
-    override val shape get() = Beam.hello?.let { it.second.toFloat() / it.third } ?: (16f / 9)
+    override val title get() = Hub.hello?.let { h -> h.game.ifEmpty { h.name } }.orEmpty()
+    override val shape get() = Hub.hello?.let { it.width.toFloat() / it.height } ?: (16f / 9)
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        val r = Beam.receiver
+        val r = Hub.receiver
         if (r == null || state != null) { finish(); return }
-        receiver = r; Beam.screen = this
+        receiver = r
         step = "Connecting…"
         pads = Pads(r, ::open).apply { connect() }
     }
 
     // On any thread
     fun shows() { ui.post { step = null } }
-    fun rumble(n: Int, strong: Int, weak: Int, ms: Int) { pads?.vibrate(n, strong, weak, ms) }
     fun times(t: Times) { ui.post { numbers = "${t.fps.roundToInt()} FPS · ${t.all.roundToInt()} ms · ${t.mbit.roundToInt()} Mbit/s" } }
     fun over(why: String?) { ui.post { if (!leaving) { if (why == null) end() else { close(); step = null; problem = why } } } }
 
@@ -38,12 +37,13 @@ class BeamActivity : GameScreen() {
 
     override fun lines() = listOf(
         Line("Resume") { close() },
+        *Hub.guests.map { Line(it) }.toTypedArray(),
         Line("Numbers on the screen", now = if (Settings.numbers) "On" else "Off") { Settings.numbers(!Settings.numbers) },
         Line("Stop", bad = true) { quit() },
     )
 
     override fun quit() { if (leaving) return; pads?.close(); receiver?.close(); end() }
-    private fun end() { leaving = true; if (Beam.screen === this) Beam.screen = null; finish() }
+    private fun end() { leaving = true; finish() }
     override fun onStop() { super.onStop(); if (!isFinishing) quit() }
     override fun onDestroy() { if (!leaving) { leaving = true; receiver?.close() }; super.onDestroy() }
 }

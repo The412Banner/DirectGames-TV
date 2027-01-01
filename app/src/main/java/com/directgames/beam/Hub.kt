@@ -1,0 +1,154 @@
+package com.directgames.beam
+
+import android.content.Context
+import android.provider.Settings
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.directgames.beam.Wire.text
+import com.directgames.core.Box
+import com.directgames.play.BeamActivity
+import com.directgames.play.GameScreen
+import com.directgames.play.PadState
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetSocketAddress
+import java.nio.ByteBuffer
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.thread
+import com.directgames.core.Settings as Kept
+
+/**
+ * This television in the home network, while the app is in front: it says that it is here, takes a game from a
+ * device, and lets other devices join with their controllers or watch. A game for an old console has a process of
+ * its own; the one in front listens.
+ */
+object Hub {
+    class Device(val id: String, val name: String)
+    private class Guest(val at: InetSocketAddress, val id: String, val name: String) { @Volatile var wants = 0; @Volatile var seen = 0L; @Volatile var player = 0; @Volatile var told = false }
+
+    var name by mutableStateOf(""); private set
+    /** The user is asked whether this device may come in. */
+    var asks by mutableStateOf<Device?>(null)
+    var problem by mutableStateOf<String?>(null)
+    /** Who plays or watches from another device. */
+    var guests by mutableStateOf<List<String>>(emptyList()); private set
+
+    @Volatile var screen: GameScreen? = null
+    @Volatile var receiver: Receiver? = null; private set
+    @Volatile var hello: Hello? = null; private set
+    private var from: InetSocketAddress? = null
+    /** As it came, for those who come later. */
+    private var greeting = ByteArray(0)
+    private val others = ConcurrentHashMap<InetSocketAddress, Guest>()
+    private var socket: DatagramSocket? = null
+    private var number = ""
+    private val ui = android.os.Handler(android.os.Looper.getMainLooper())
+    /** The device whose game is not wanted any more for a moment, as its last packets still come. */
+    private var left: InetSocketAddress? = null
+    private var leftAt = 0L
+    private var inFront = 0
+
+    fun start(c: Context) {
+        inFront++
+        if (socket != null) return
+        val app = c.applicationContext
+        name = Settings.Global.getString(app.contentResolver, Settings.Global.DEVICE_NAME)?.ifEmpty { null } ?: Box.name
+        number = Kept.number { UUID.randomUUID().toString().take(8) }
+        val s = runCatching { DatagramSocket(null).apply { reuseAddress = true; runCatching { receiveBufferSize = 4 shl 20; sendBufferSize = 2 shl 20; trafficClass = 0xb8 }; bind(InetSocketAddress(Wire.PORT)) } }.onFailure { android.util.Log.w("beam", it) }.getOrNull() ?: return
+        socket = s
+        thread(name = "hub", priority = Thread.MAX_PRIORITY) { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY); hear(app, s) }
+        ui.post(sweep)
+    }
+    fun stop() {
+        if (--inFront > 0) return
+        inFront = 0; ui.removeCallbacks(sweep)
+        receiver?.close()
+        socket?.close(); socket = null; others.clear(); guests = emptyList(); asks = null
+    }
+
+    private fun send(to: InetSocketAddress, b: ByteArray, n: Int = b.size) { runCatching { socket?.send(DatagramPacket(b, n, to)) } }
+
+    private fun hear(c: Context, s: DatagramSocket) {
+        val a = ByteArray(2048); val p = DatagramPacket(a, a.size)
+        while (!s.isClosed) {
+            p.length = a.size
+            try { s.receive(p) } catch (e: Exception) { if (!s.isClosed) Thread.sleep(5); continue }
+            if (!p.address.isSiteLocalAddress || p.length == 0) continue
+            val who = p.socketAddress as InetSocketAddress
+            val kind = a[0].toInt(); val b = ByteBuffer.wrap(a, 1, p.length - 1)
+            runCatching {
+                if (who == from) {
+                    // Who watches gets the same video; nothing is made anew for it.
+                    if (kind == Wire.VIDEO || kind == Wire.SOUND || kind == Wire.TIME_IS || kind == Wire.BYE) for (g in others.values) if (g.wants and Wire.WATCH != 0) send(g.at, a, p.length)
+                    if (kind == Wire.HELLO) { if (receiver != null) send(who, byteArrayOf(Wire.READY.toByte())) } else if (kind == Wire.NUMBERS) { val on = b.get().toInt() == 1; ui.post { Kept.numbers(on) } } else receiver?.take(kind, b)
+                } else when (kind) {
+                    Wire.WHO -> if (b.int == Wire.VERSION) here(who)
+                    Wire.HELLO -> greet(c, who, a.copyOf(p.length))
+                    Wire.JOIN -> join(who, b)
+                    Wire.PAD -> others[who]?.takeIf { it.player > 0 }?.let { pad(it, b) }
+                    Wire.AGAIN, Wire.WHOLE, Wire.TIME -> if (others[who]?.let { it.wants and Wire.WATCH != 0 } == true) from?.let { f -> send(f, a, p.length) }
+                    Wire.BYE -> others.remove(who)?.let(::gone)
+                }
+            }.onFailure { android.util.Log.w("beam", it) }
+        }
+    }
+
+    private fun state() = when { receiver != null -> Wire.SHOWS; screen != null -> Wire.PLAYS; else -> Wire.READY_FOR_MORE }
+    private fun game() = if (receiver != null) hello?.game.orEmpty() else screen?.title.orEmpty()
+    private fun here(to: InetSocketAddress) { val b = Wire.packet(Wire.HERE, 800).put(state().toByte()).text(name).text(number).text(game()); send(to, b.array(), b.position()) }
+
+    private fun allowed(to: InetSocketAddress, id: String, name: String): Boolean {
+        if (id in Kept.allowed) return true
+        send(to, byteArrayOf(Wire.ASKS.toByte()))
+        if (asks?.id != id && id !in refused) ui.post { asks = Device(id, name) }
+        return false
+    }
+    private val refused = HashSet<String>()
+    fun answer(yes: Boolean) { val d = asks ?: return; asks = null; if (yes) Kept.allow(d.id) else refused += d.id }
+
+    // ---- a game from a device
+
+    private fun greet(c: Context, who: InetSocketAddress, whole: ByteArray) {
+        // One at a time, and not over a game that is played here.
+        if (receiver != null || screen != null || who == left && System.currentTimeMillis() - leftAt < 3000) return
+        val h = Hello.read(ByteBuffer.wrap(whole, 1, whole.size - 1)) ?: return
+        if (h.head.isEmpty() || !allowed(who, h.id, h.name)) return
+        val r = Receiver(c, { b, n -> send(who, b, n) }, object : Receiver.Told {
+            private val s get() = screen as? BeamActivity
+            override fun shows() { s?.shows() }
+            override fun rumble(n: Int, strong: Int, weak: Int, ms: Int) { if (n < 4) screen?.shake(n, strong, weak, ms) }
+            override fun times(t: Times) { android.util.Log.i("beam", "$t"); s?.times(t) }
+            override fun over(why: String?) { left = from; leftAt = System.currentTimeMillis(); receiver = null; from = null; problem = why; s?.over(why) }
+        })
+        if (!r.hello(h)) { r.close(); return }
+        hello = h; greeting = whole; from = who; receiver = r; problem = null
+        for (g in others.values) g.told = false
+        BeamActivity.open(c)
+    }
+
+    // ---- others who play along or watch
+
+    private fun join(who: InetSocketAddress, b: ByteBuffer) {
+        if (b.int != Wire.VERSION) return
+        val id = b.text(); val name = b.text(); val wants = b.get().toInt()
+        if (!allowed(who, id, name)) return
+        val g = others.getOrPut(who) { Guest(who, id, name) }
+        g.seen = System.currentTimeMillis(); g.wants = wants
+        // The first player is who sits here; the others come after.
+        if (wants and Wire.PLAY != 0 && g.player == 0) g.player = (2..4).firstOrNull { n -> others.values.none { it.player == n } } ?: 0
+        val picture = receiver != null
+        val o = Wire.packet(Wire.JOINED, 300).put(g.player.toByte()).put(if (picture) 1 else 0).text(game()); send(who, o.array(), o.position())
+        if (picture && wants and Wire.WATCH != 0 && !g.told) { g.told = true; send(who, greeting) }
+        list()
+    }
+    private fun list() { val all = others.values.sortedBy { it.player }.map { if (it.player > 0) "${it.name} · Player ${it.player}" else it.name }; if (all != guests) ui.post { guests = all } }
+    private fun gone(g: Guest) { if (g.player > 0) ui.post { screen?.far(g.player - 1, null) { _, _, _ -> } }; list() }
+    private fun pad(g: Guest, b: ByteBuffer) {
+        b.get(); b.int
+        val s = PadState(b.int, b.get().toInt(), FloatArray(6) { b.short / 32767f })
+        ui.post { screen?.far(g.player - 1, s) { strong, weak, ms -> val o = Wire.packet(Wire.RUMBLE, 8).put(0).putShort(strong.toShort()).putShort(weak.toShort()).putShort(ms.coerceAtMost(30_000).toShort()); thread { send(g.at, o.array()) } } }
+    }
+    private val sweep = object : Runnable { override fun run() { val now = System.currentTimeMillis(); others.values.filter { now - it.seen > 5000 }.forEach { others.remove(it.at); gone(it) }; ui.postDelayed(this, 1000) } }
+}

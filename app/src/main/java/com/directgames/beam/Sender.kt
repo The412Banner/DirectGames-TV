@@ -26,13 +26,15 @@ import kotlin.concurrent.thread
  * whatever is put there is filmed by the video chip and sent at once. Controllers at the television come back
  * through [told].
  */
-class Sender(private val context: Context, private val to: InetSocketAddress, private val width: Int, private val height: Int, private val fps: Int, private val told: Told, private val kinds: List<String> = listOf(MediaFormat.MIMETYPE_VIDEO_HEVC, MediaFormat.MIMETYPE_VIDEO_AVC)) {
+class Sender(private val context: Context, private val to: InetSocketAddress, private val width: Int, private val height: Int, private val fps: Int, private val told: Told, private val game: String = "", private val id: String = "", /** Bits a second at most; 0 = as much as goes well. */ private val most: Int = 0, private val kinds: List<String> = listOf(MediaFormat.MIMETYPE_VIDEO_HEVC, MediaFormat.MIMETYPE_VIDEO_AVC)) {
     interface Told {
         /** The television takes the picture. */
         fun ready()
         /** [n]: which of the television's controllers; buttons and directions as in play/Pads.kt. */
         fun pad(n: Int, buttons: Int, axes: FloatArray, directions: Int)
         fun times(t: String)
+        /** Somebody at the television has to allow it first. */
+        fun asks() {}
         fun over(why: String?)
     }
 
@@ -54,12 +56,14 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
 
     @Volatile private var open = true
     @Volatile private var ready = false
+    @Volatile private var asking = false
+    private var asked = false
     private var mime = MediaFormat.MIMETYPE_VIDEO_HEVC
     private var head = ByteArray(0)
     /** The last pictures in parts, for what gets lost. */
     private val sent = arrayOfNulls<Array<ByteArray>>(KEPT)
     private var number = 0
-    private var rate = 20_000_000
+    private var rate = if (most > 0) minOf(most, 20_000_000) else 20_000_000
     private var heardAt = System.currentTimeMillis()
 
     /** Not on the main thread. */
@@ -107,13 +111,14 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
     private fun send(b: ByteArray, n: Int = b.size) { runCatching { socket.send(DatagramPacket(b, n)) } }
 
     private fun hello() {
-        val end = System.currentTimeMillis() + 12_000
+        var end = System.currentTimeMillis() + 8_000
         while (open && !ready) {
             val h = synchronized(this) { head }
             if (h.isNotEmpty()) {
-                val b = Wire.packet(Wire.HELLO, 1400).putInt(Wire.VERSION).putShort(width.toShort()).putShort(height.toShort()).put(fps.toByte()).text(Build.MODEL).text(mime).putShort(h.size.toShort()).put(h)
+                val b = Wire.packet(Wire.HELLO, 1400).putInt(Wire.VERSION).putShort(width.toShort()).putShort(height.toShort()).put(fps.toByte()).text(Build.MODEL).text(id).text(game).text(mime).putShort(h.size.toShort()).put(h)
                 send(b.array(), b.position())
             }
+            if (asking) { asking = false; end = System.currentTimeMillis() + 60_000 }
             if (System.currentTimeMillis() > end) { close("The TV does not answer"); return }
             Thread.sleep(200)
         }
@@ -174,6 +179,7 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
                 if (ByteBuffer.wrap(all[0], 1, 4).int != n) return
                 repeat(count) { all.getOrNull(b.short.toInt() and 0xffff)?.let { send(it) } }
             }
+            Wire.ASKS -> if (!asked) { asked = true; asking = true; told.asks() }
             Wire.WHOLE -> whole()
             Wire.TIME -> { val t = b.long; val o = Wire.packet(Wire.TIME_IS, 17).putLong(t).putLong(Wire.now()); send(o.array()) }
             Wire.PAD -> { val n = b.get().toInt(); b.int; val buttons = b.int; val directions = b.get().toInt(); val axes = FloatArray(6) { b.short / 32767f }; told.pad(n, buttons, axes, directions) }
@@ -184,11 +190,16 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
 
     /** Less when the network loses much, slowly more when it does not. */
     private fun adapt(lost: Int, parts: Int) {
-        val now = when { lost > 8 && lost * 50 > parts -> (rate * 0.75).toInt(); lost * 500 < parts -> rate + 1_000_000; else -> rate }.coerceIn(LEAST, MOST)
+        val now = when { lost > 8 && lost * 50 > parts -> (rate * 0.75).toInt(); lost * 500 < parts -> rate + 1_000_000; else -> rate }.coerceIn(LEAST, if (most > 0) most else MOST)
         if (now == rate) return
         rate = now
         runCatching { codec?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, now) }) }
     }
+
+    private var sounds = 0
+    /** Stereo at 48000, 5 ms at most. */
+    fun sound(s: ShortArray, n: Int) { if (!ready) return; val b = Wire.packet(Wire.SOUND, 5 + n * 2).putInt(sounds++); for (i in 0 until n) b.putShort(s[i]); send(b.array()) }
+    fun numbers(on: Boolean) { repeat(2) { send(byteArrayOf(Wire.NUMBERS.toByte(), if (on) 1 else 0)) } }
 
     fun rumble(n: Int, strong: Int, weak: Int, ms: Int) { if (ready) { val b = Wire.packet(Wire.RUMBLE, 8).put(n.toByte()).putShort(strong.toShort()).putShort(weak.toShort()).putShort(ms.coerceAtMost(30_000).toShort()); send(b.array()) } }
 

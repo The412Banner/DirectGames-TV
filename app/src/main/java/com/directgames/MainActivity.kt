@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import com.directgames.beam.Hub
 import com.directgames.core.Box
 import com.directgames.core.Paths
 import com.directgames.core.Settings
@@ -35,5 +36,7 @@ class MainActivity : ComponentActivity() {
     }
     /** A game may have been played, which changes what was last. */
     override fun onRestart() { super.onRestart(); RetroGames.open(this) }
+    override fun onStart() { super.onStart(); Hub.start(this) }
+    override fun onStop() { super.onStop(); Hub.stop() }
     override fun dispatchKeyEvent(e: KeyEvent): Boolean = super.dispatchKeyEvent(Pads.plain(e))
 }

@@ -11,17 +11,16 @@ import android.os.Process
 import android.view.Surface
 import com.directgames.beam.Wire.text
 import com.directgames.play.Pads
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.util.TreeMap
 import kotlin.concurrent.thread
 
-/** Takes the picture of a game that runs on a device in the same network, shows it, and sends the controllers there. */
-class Receiver(context: Context, private val name: String, private val told: Told) : Pads.Way {
+/**
+ * Takes picture and sound of a game that runs on another device, shows them, and sends the controllers there. Its
+ * packets come through [take] and go through [post]. The same file is in DirectGames and in DirectGames-TV.
+ */
+class Receiver(context: Context, private val post: (ByteArray, Int) -> Unit, private val told: Told) : Pads.Way {
     interface Told {
-        fun hello(name: String, width: Int, height: Int)
         /** The first picture is there. */
         fun shows()
         fun rumble(n: Int, strong: Int, weak: Int, ms: Int)
@@ -29,69 +28,44 @@ class Receiver(context: Context, private val name: String, private val told: Tol
         fun over(why: String?)
     }
 
-    private val socket = (runCatching { DatagramSocket(null).apply { reuseAddress = true; bind(InetSocketAddress(Wire.PORT)) } }.getOrNull() ?: DatagramSocket()).apply { runCatching { receiveBufferSize = 4 shl 20; trafficClass = 0xb8 } }
-    val port get() = socket.localPort
     private val wifi = lock(context)
     private val worker = HandlerThread("beam-decode", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
     private val hand = Handler(worker.looper)
 
     @Volatile private var open = true
-    @Volatile private var from: InetSocketAddress? = null
-    private var heardAt = 0L
+    @Volatile private var heardAt = Wire.now()
     private var format: MediaFormat? = null
     private var codec: MediaCodec? = null
     private var surface: Surface? = null
 
-    init {
-        thread(name = "beam-hears", priority = Thread.MAX_PRIORITY) { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY); hear() }
-        thread(name = "beam-asks") { ask() }
-    }
+    init { wifi?.acquire(); thread(name = "beam-asks") { ask() } }
 
-    private fun send(b: ByteArray, n: Int = b.size) { val f = from ?: return; runCatching { socket.send(DatagramPacket(b, n, f)) } }
+    private fun send(b: ByteArray, n: Int = b.size) { if (open) runCatching { post(b, n) } }
 
     // ---- what comes
 
-    private fun hear() {
-        val a = ByteArray(2048); val p = DatagramPacket(a, a.size)
-        while (open) {
-            p.length = a.size
-            try { socket.receive(p) } catch (e: Exception) { if (open) Thread.sleep(5); continue }
-            val at = Wire.now()
-            val who = p.socketAddress as InetSocketAddress
-            val known = from
-            val b = ByteBuffer.wrap(a, 0, p.length)
-            val kind = b.get().toInt()
-            runCatching {
-                if (kind == Wire.WHO) { if (p.address.isSiteLocalAddress && b.int == Wire.VERSION) { val o = Wire.packet(Wire.HERE, 220).put(if (known == null) 0 else 1).text(name); socket.send(DatagramPacket(o.array(), o.position(), who)) } }
-                else if (known == null) { if (kind == Wire.HELLO && p.address.isSiteLocalAddress) hello(b, who) }
-                // Only who was first is listened to.
-                else if (known == who) { heardAt = at; heard(kind, b, at) }
-            }.onFailure { android.util.Log.w("beam", it) }
-        }
-    }
-
-    private fun hello(b: ByteBuffer, who: InetSocketAddress) {
-        if (b.int != Wire.VERSION) return
-        val w = b.short.toInt(); val h = b.short.toInt(); b.get()
-        val name = b.text(); val mime = b.text()
-        val head = ByteArray(b.short.toInt()).also { b.get(it) }
-        if (w !in 64..4096 || h !in 64..4096 || !mime.startsWith("video/")) return
-        format = MediaFormat.createVideoFormat(mime, w, h).apply {
-            setByteBuffer("csd-0", ByteBuffer.wrap(head))
+    /** What is shown, as the device said in its HELLO, after the kind. False: not understood. */
+    fun hello(h: Hello): Boolean {
+        if (h.width !in 64..4096 || h.height !in 64..4096 || !h.mime.startsWith("video/")) return false
+        format = MediaFormat.createVideoFormat(h.mime, h.width, h.height).apply {
+            setByteBuffer("csd-0", ByteBuffer.wrap(h.head))
             setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709); setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED); setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
         }
-        from = who; heardAt = Wire.now()
-        android.util.Log.i("beam", "$name sends $mime ${w}x$h")
-        wifi?.acquire()
-        told.hello(name, w, h)
+        android.util.Log.i("beam", "${h.name} sends ${h.mime} ${h.width}x${h.height}")
         hand.post { begin() }
+        return true
     }
+
+    /** One packet of the device, after its kind. */
+    fun take(kind: Int, b: ByteBuffer) { heardAt = Wire.now(); runCatching { heard(kind, b, heardAt) }.onFailure { android.util.Log.w("beam", it) } }
 
     private fun heard(kind: Int, b: ByteBuffer, at: Long) {
         when (kind) {
             Wire.HELLO -> if (codec != null) send(byteArrayOf(Wire.READY.toByte()))
             Wire.VIDEO -> part(b, at)
-            Wire.TIME_IS -> { val t = b.long; clock(at - t, b.long - (t + at) / 2) }
+            // Another one's question, where several watch.
+            Wire.TIME_IS -> { val t = b.long; if (synchronized(asked) { asked.remove(t) }) clock(at - t, b.long - (t + at) / 2) }
+            Wire.SOUND -> sound.take(b)
             Wire.RUMBLE -> told.rumble(b.get().toInt(), b.short.toInt() and 0xffff, b.short.toInt() and 0xffff, b.short.toInt() and 0xffff)
             Wire.BYE -> close(null)
         }
@@ -99,6 +73,8 @@ class Receiver(context: Context, private val name: String, private val told: Tol
 
     // ---- the other one's clock: the quickest answer of the last ones tells it best
 
+    private val sound = Loud()
+    private val asked = HashSet<Long>()
     private val clocks = ArrayDeque<Pair<Long, Long>>()
     /** Its time less ours. */
     @Volatile private var ahead = 0L
@@ -155,9 +131,8 @@ class Receiver(context: Context, private val name: String, private val told: Tol
         var clockAt = 0L; var reportAt = Wire.now()
         while (open) {
             Thread.sleep(3)
-            if (from == null) continue
             val now = Wire.now()
-            if (now - clockAt > 250_000) { clockAt = now; send(Wire.packet(Wire.TIME, 9).putLong(now).array()) }
+            if (now - clockAt > 250_000) { clockAt = now; synchronized(asked) { if (asked.size > 20) asked.clear(); asked += now }; send(Wire.packet(Wire.TIME, 9).putLong(now).array()) }
             if (codec == null) continue
             synchronized(pictures) {
                 if (next < 0) { if (now - wholeAt > 150_000) askWhole(now) } else {
@@ -285,10 +260,55 @@ class Receiver(context: Context, private val name: String, private val told: Tol
 
     fun close(why: String? = null) {
         synchronized(this) { if (!open) return; open = false }
-        repeat(3) { send(byteArrayOf(Wire.BYE.toByte())) }
+        repeat(3) { runCatching { post(byteArrayOf(Wire.BYE.toByte()), 1) } }
         hand.post { end(); worker.quitSafely() }
-        runCatching { socket.close() }
+        sound.close()
         runCatching { wifi?.release() }
         told.over(why)
     }
+}
+
+/** What a device says about the game it sends. */
+class Hello(val width: Int, val height: Int, val fps: Int, val name: String, val id: String, val game: String, val mime: String, val head: ByteArray) {
+    companion object {
+        /** After the kind; null: of another version. */
+        fun read(b: ByteBuffer): Hello? { if (b.int != Wire.VERSION) return null; val w = b.short.toInt(); val h = b.short.toInt(); val f = b.get().toInt(); return Hello(w, h, f, b.text(), b.text(), b.text(), b.text(), ByteArray(b.short.toInt()).also { b.get(it) }) }
+    }
+}
+
+/** The sound. A little of it waits, so that a late packet is not heard; what is too late is left out. */
+private class Loud {
+    private val waiting = ArrayDeque<ShortArray>()
+    private val lock = Object()
+    @Volatile private var open = true
+    private var on = false
+    private var last = -1
+
+    fun take(b: ByteBuffer) {
+        val n = b.int; val s = ShortArray(b.remaining() / 2) { b.short }
+        synchronized(lock) {
+            if (last in n..(n + 1000)) return
+            last = n; waiting.addLast(s)
+            // More than 90 ms: the two clocks do not run alike, or there was a pause.
+            if (waiting.sumOf { it.size } > 48 * 2 * 90) while (waiting.sumOf { it.size } > 48 * 2 * 30) waiting.removeFirst()
+            lock.notifyAll()
+        }
+        if (!on) { on = true; thread(name = "beam-sound", priority = Thread.MAX_PRIORITY) { play() } }
+    }
+
+    private fun play() {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+        val f = android.media.AudioFormat.Builder().setSampleRate(48_000).setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_STEREO).build()
+        val least = android.media.AudioTrack.getMinBufferSize(48_000, android.media.AudioFormat.CHANNEL_OUT_STEREO, android.media.AudioFormat.ENCODING_PCM_16BIT)
+        val t = android.media.AudioTrack.Builder().setAudioFormat(f).setBufferSizeInBytes(least).setPerformanceMode(android.media.AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_GAME).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build()).build()
+        t.play()
+        try {
+            while (open) {
+                val s = synchronized(lock) { if (waiting.isEmpty()) lock.wait(200); waiting.removeFirstOrNull() } ?: continue
+                t.write(s, 0, s.size)
+            }
+        } finally { runCatching { t.stop() }; t.release() }
+    }
+    fun close() { open = false; synchronized(lock) { lock.notifyAll() } }
 }
