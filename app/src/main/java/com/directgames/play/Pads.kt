@@ -78,7 +78,8 @@ class Pads(private val way: Way, /** Each controller has a number of its own, an
         gone()
         // Two of the same kind are told apart by their own number.
         val key = d.descriptor ?: d.name
-        take(if (all.any { it.key == key }) "$key#${d.id}" else key, d.name, "TV", device)
+        // Android names a controller after one of its parts.
+        take(if (all.any { it.key == key }) "$key#${d.id}" else key, d.name.removeSuffix(" Touchpad").removeSuffix(" Motion Sensors"), "TV", device)
     }
     private fun gone() { for (s in all.filter { it.device != null && InputDevice.getDevice(it.device) == null }) { all -= s; s.rest(); publish(out(s)) } }
 

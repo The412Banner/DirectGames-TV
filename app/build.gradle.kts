@@ -14,8 +14,8 @@ android {
         minSdk = 28
         // Up to this level one question is enough to see the games on a stick or card.
         targetSdk = 28
-        versionCode = 10
-        versionName = "0.6"
+        versionCode = 11
+        versionName = "0.6.1"
         // Most boxes have a 32-bit Android, whatever their processor.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
