@@ -27,6 +27,7 @@ class Receiver(context: Context, private val post: (ByteArray, Int) -> Unit, pri
         fun times(t: Times)
         fun over(why: String?)
         fun players(all: List<Seat>) {}
+        fun menu() {}
     }
 
     private val wifi = lock(context)
@@ -69,6 +70,7 @@ class Receiver(context: Context, private val post: (ByteArray, Int) -> Unit, pri
             Wire.TIME_IS -> { val t = b.long; if (synchronized(asked) { asked.remove(t) }) clock(at - t, b.long - (t + at) / 2) }
             Wire.SOUND -> sound.take(b)
             Wire.PLAYERS -> told.players(Seat.read(b))
+            Wire.MENU -> told.menu()
             Wire.RUMBLE -> told.rumble(b.get().toInt(), b.short.toInt() and 0xffff, b.short.toInt() and 0xffff, b.short.toInt() and 0xffff)
             Wire.BYE -> close(null)
         }
@@ -270,6 +272,8 @@ class Receiver(context: Context, private val post: (ByteArray, Int) -> Unit, pri
 
     /** Who is at the controllers here. */
     fun seats(all: List<Seat>) { val j = Seat.write(all); runCatching { outbox.execute { send(byteArrayOf(Wire.SEATS.toByte()) + j) } } }
+    /** The menu of the game, which is at the device. */
+    fun menu() { runCatching { outbox.execute { send(byteArrayOf(Wire.MENU.toByte())) } } }
     fun assign(key: String, player: Int) { runCatching { outbox.execute { val b = Wire.packet(Wire.ASSIGN, 230).text(key).put(player.toByte()); send(b.array(), b.position()) } } }
 
     fun close(why: String? = null) {

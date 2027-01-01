@@ -128,6 +128,7 @@ object Hub {
             override fun shows() { s?.shows() }
             override fun rumble(n: Int, strong: Int, weak: Int, ms: Int) { if (n < 8) screen?.shake(n, strong, weak, ms) }
             override fun players(all: List<Seat>) { s?.players(all) }
+            override fun menu() { s?.ownMenu() }
             override fun times(t: Times) { android.util.Log.i("beam", "$t"); s?.times(t) }
             override fun over(why: String?) { left = from; leftAt = System.currentTimeMillis(); receiver = null; from = null; problem = why; s?.over(why) }
         })

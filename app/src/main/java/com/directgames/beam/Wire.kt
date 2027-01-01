@@ -66,6 +66,8 @@ object Wire {
     const val LOOK = 23
     /** Television: number of the picture, part, parts, and a piece of a JPEG. */
     const val LOOKS = 24
+    /** Television: its controller asks for the game's menu. Device: that cannot be seen there, so open your own. */
+    const val MENU = 25
 
     const val VIDEO_HEAD = 1 + 4 + 2 + 2 + 1 + 8 + 8
 

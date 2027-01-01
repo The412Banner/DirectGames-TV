@@ -28,7 +28,8 @@ class BeamActivity : GameScreen() {
         if (r == null || state != null) { finish(); return }
         receiver = r
         step = "Connecting…"
-        pads = Pads(r, each = true, ::open).apply { changed = ::tellSeats; connect() }
+        // The remote opens the menu of this app, a controller the one of the game, if that can be seen here.
+        pads = Pads(r, each = true) { remote -> if (remote) open() else r.menu() }.apply { changed = ::tellSeats; connect() }
         ui.post(again)
     }
 
@@ -36,6 +37,7 @@ class BeamActivity : GameScreen() {
     private var theirs by mutableStateOf<List<com.directgames.beam.Seat>>(emptyList())
     override val seats get() = theirs
     override fun assign(key: String, player: Int) { theirs = theirs.map { if (it.key == key) it.copy(player = player) else it }; receiver?.assign(key, player) }
+    fun ownMenu() { open() }
     private fun tellSeats() { pads?.let { receiver?.seats(it.seats()) } }
     private val again = object : Runnable { override fun run() { tellSeats(); ui.postDelayed(this, 1000) } }
 
@@ -49,6 +51,7 @@ class BeamActivity : GameScreen() {
 
     override fun lines() = listOf(
         Line("Resume") { close() },
+        Line("Game menu") { close(); receiver?.menu() },
         players(),
         Line("Numbers on the screen", now = if (Settings.numbers) "On" else "Off") { Settings.numbers(!Settings.numbers) },
         Line("Stop", bad = true) { quit() },

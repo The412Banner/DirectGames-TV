@@ -47,7 +47,7 @@ class StreamActivity : GameScreen(), Stream.Told {
                 ui.post { if (step != null) step = "Connecting…" }
                 val s = Stream(this, this, source)
                 synchronized(this) { stream = s; s.screen(surface) }
-                ui.post { pads = Pads(s, menu = ::open).apply { connect() } }
+                ui.post { pads = Pads(s) { open() }.apply { connect() } }
                 s.connect(Cloud::ask)
             } catch (e: Exception) {
                 android.util.Log.w("DirectGames-TV", "stream", e)

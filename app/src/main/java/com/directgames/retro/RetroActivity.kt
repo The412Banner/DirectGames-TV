@@ -43,7 +43,7 @@ class RetroActivity : GameScreen() {
         val g = RetroGames.games.firstOrNull { it.id == intent.getStringExtra("game") }
         if (g == null || state != null) { finish(); return }
         game = g; core = RetroGames.core(g)
-        pads = Pads(RetroPad(g), menu = ::open).apply { connect() }
+        pads = Pads(RetroPad(g)) { open() }.apply { connect() }
         ui.post(tick)
         thread(name = "retro") { play(g) }
     }

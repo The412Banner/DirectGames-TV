@@ -14,7 +14,7 @@ import kotlin.math.hypot
  * Controllers, up to four, and the television's remote, which plays along as the first one. From DirectGames
  * (play/Pads.kt). [menu]: Select and Start were held together, or the controller's middle button was pressed.
  */
-class Pads(private val way: Way, /** Each controller has a number of its own, and who is which player is decided elsewhere. */ private val each: Boolean = false, private val menu: () -> Unit) {
+class Pads(private val way: Way, /** Each controller has a number of its own, and who is which player is decided elsewhere. */ private val each: Boolean = false, /** True: the television's remote asks, not a controller. */ private val menu: (Boolean) -> Unit) {
     /** Where the controllers' states go. Directions: 1 up, 2 right, 4 down, 8 left; a stick goes to the right and down. */
     interface Way {
         fun open(n: Int)
@@ -59,7 +59,7 @@ class Pads(private val way: Way, /** Each controller has a number of its own, an
     private val remote = State(Seat.REMOTE, "Remote", "TV", SEATS - 1, null).also { it.player = Settings.player(Seat.REMOTE) ?: 0; all += it }
     private val opened = BooleanArray(SEATS)
     private val clock = android.os.Handler(android.os.Looper.getMainLooper())
-    private val held = Runnable { release(); menu() }
+    private val held = Runnable { release(); menu(false) }
     /** Somebody came or went, or plays as another one now. */
     var changed: () -> Unit = {}
 
@@ -139,7 +139,7 @@ class Pads(private val way: Way, /** Each controller has a number of its own, an
             KeyEvent.KEYCODE_BUTTON_THUMBR -> 9
             else -> -1
         }
-        if (e.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) { if (!down) { release(); menu() }; return true }
+        if (e.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) { if (!down) { release(); menu(false) }; return true }
         val direction = direction(e.keyCode)
         val trigger = when (e.keyCode) { KeyEvent.KEYCODE_BUTTON_L2 -> 0; KeyEvent.KEYCODE_BUTTON_R2 -> 1; else -> -1 }
         if (bit < 0 && direction == 0 && trigger < 0) return false
@@ -159,7 +159,7 @@ class Pads(private val way: Way, /** Each controller has a number of its own, an
     private fun remote(e: KeyEvent, down: Boolean): Boolean {
         val d = direction(e.keyCode)
         val b = when (e.keyCode) { KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> 1; KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> START; else -> 0 }
-        if (e.keyCode == KeyEvent.KEYCODE_BACK || e.keyCode == KeyEvent.KEYCODE_MENU) { if (!down) { release(); menu() }; return true }
+        if (e.keyCode == KeyEvent.KEYCODE_BACK || e.keyCode == KeyEvent.KEYCODE_MENU) { if (!down) { release(); menu(true) }; return true }
         if (d == 0 && b == 0) return false
         if (e.repeatCount > 0) return true
         val p = remote; p.usedAt = System.currentTimeMillis(); open(out(p))

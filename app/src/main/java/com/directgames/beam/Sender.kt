@@ -7,6 +7,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
+import android.media.projection.MediaProjection
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
@@ -26,7 +27,7 @@ import kotlin.concurrent.thread
  * whatever is put there is filmed by the video chip and sent at once. Controllers at the television come back
  * through [told].
  */
-class Sender(private val context: Context, private val to: InetSocketAddress, private val width: Int, private val height: Int, private val fps: Int, private val told: Told, private val game: String = "", private val id: String = "", /** Bits a second at most; 0 = as much as goes well. */ private val most: Int = 0, private val kinds: List<String> = listOf(MediaFormat.MIMETYPE_VIDEO_HEVC, MediaFormat.MIMETYPE_VIDEO_AVC)) {
+class Sender(private val context: Context, private val to: InetSocketAddress, private val width: Int, private val height: Int, private val fps: Int, private val told: Told, private val game: String = "", private val id: String = "", /** With it the television shows all that this device shows, not only the game. */ private val mirror: MediaProjection? = null, /** Bits a second at most; 0 = as much as goes well. */ private val most: Int = 0, private val kinds: List<String> = listOf(MediaFormat.MIMETYPE_VIDEO_HEVC, MediaFormat.MIMETYPE_VIDEO_AVC)) {
     interface Told {
         /** The television takes the picture. */
         fun ready()
@@ -38,6 +39,7 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
         /** The controllers at the television. */
         fun seats(all: List<Seat>) {}
         fun assign(key: String, player: Int) {}
+        fun menu() {}
         fun over(why: String?)
     }
 
@@ -107,7 +109,8 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
         android.util.Log.i("beam", "sends with ${type.second.name}, ${width}x$height at $fps to $to")
         wifi?.acquire()
         thread(name = "beam-hears", priority = Thread.MAX_PRIORITY) { hear() }
-        screen = context.getSystemService(DisplayManager::class.java).createVirtualDisplay(NAME, width, height, 320, s, DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
+        screen = if (mirror != null) mirror.createVirtualDisplay("$NAME mirror", width, height, 320, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, s, null, null)
+        else context.getSystemService(DisplayManager::class.java).createVirtualDisplay(NAME, width, height, 320, s, DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
         thread(name = "beam-hello") { hello() }
     }
 
@@ -166,6 +169,8 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
     }
     private fun suspend(on: Boolean) { runCatching { codec?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_SUSPEND, if (on) 1 else 0) }) } }
 
+    /** The menu asked for cannot be seen there. */
+    fun noMenu() { hand.post { send(byteArrayOf(Wire.MENU.toByte())) } }
     fun players(all: List<Seat>) { val j = Seat.write(all); hand.post { send(byteArrayOf(Wire.PLAYERS.toByte()) + j) } }
 
     private fun hear() {
@@ -185,6 +190,7 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
             Wire.ASKS -> if (!asked) { asked = true; asking = true; told.asks() }
             Wire.SEATS -> told.seats(Seat.read(b))
             Wire.ASSIGN -> told.assign(b.text(), b.get().toInt())
+            Wire.MENU -> told.menu()
             Wire.WHOLE -> whole()
             Wire.TIME -> { val t = b.long; val o = Wire.packet(Wire.TIME_IS, 17).putLong(t).putLong(Wire.now()); send(o.array()) }
             Wire.PAD -> { val n = b.get().toInt(); b.int; val buttons = b.int; val directions = b.get().toInt(); val axes = FloatArray(6) { b.short / 32767f }; told.pad(n, buttons, axes, directions) }
