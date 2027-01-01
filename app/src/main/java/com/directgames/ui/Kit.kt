@@ -63,6 +63,10 @@ fun Modifier.choice(shape: Shape = RoundedCornerShape(12.dp), grow: Float = 1.05
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 fun Modifier.keeps(): Modifier = focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
 
+/** Coming here from elsewhere, the remote starts at [first] and not at whatever lies nearest. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+fun Modifier.starts(first: FocusRequester): Modifier = focusProperties { onEnter = { runCatching { first.requestFocus() } } }.focusGroup()
+
 /** Gets the remote once the page stands. */
 @Composable fun FocusRequester.takes(key: Any? = Unit) = LaunchedEffect(key) { repeat(10) { delay(40); if (runCatching { requestFocus() }.isSuccess) return@LaunchedEffect } }
 

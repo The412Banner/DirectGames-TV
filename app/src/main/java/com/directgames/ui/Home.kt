@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF141B30), Night, Night)))) {
         // The page below stays, so that the remote is where it was.
         Column(Modifier.fillMaxSize().padding(top = EDGE_TOP)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = EDGE).padding(bottom = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Row(Modifier.starts(focus).fillMaxWidth().padding(horizontal = EDGE).padding(bottom = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Name()
                 Spacer(Modifier.width(18.dp))
                 listOf("Xbox", "Retro", "Settings").forEachIndexed { i, t -> Pill(t, Settings.tab == i, if (i == Settings.tab) Modifier.focusRequester(focus) else Modifier) { Settings.tab(i) } }

@@ -124,11 +124,11 @@ object Xbox {
     LaunchedEffect(Unit) { field.requestFocus() }
 }
 
-/** A game's cover, its name below it. [picture]: an address or a file. */
-@Composable fun Cover(name: String, picture: Any?, ratio: Float = 0.68f, modifier: Modifier = Modifier, onClick: () -> Unit) = Column {
+/** A game's cover, its name below it. [picture]: an address or a file; [whole]: nothing of it is cut off. */
+@Composable fun Cover(name: String, picture: Any?, ratio: Float = 0.68f, modifier: Modifier = Modifier, whole: Boolean = false, onClick: () -> Unit) = Column {
     Box(modifier.fillMaxWidth().aspectRatio(ratio).choice(RoundedCornerShape(10.dp), 1.07f, onClick = onClick).background(Panel), Alignment.Center) {
         Text(name, Modifier.padding(8.dp), fontSize = 14.sp, textAlign = TextAlign.Center, color = Pale, maxLines = 5)
-        if (picture != null) AsyncImage(picture, name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (picture != null) AsyncImage(picture, name, Modifier.fillMaxSize().background(Panel), contentScale = if (whole) ContentScale.Fit else ContentScale.Crop)
     }
     Text(name, Modifier.padding(top = 7.dp), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
