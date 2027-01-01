@@ -75,7 +75,10 @@ class Receiver(context: Context, private val told: Told) : Pads.Way {
         val name = b.text(); val mime = b.text()
         val head = ByteArray(b.short.toInt()).also { b.get(it) }
         if (w !in 64..4096 || h !in 64..4096 || !mime.startsWith("video/")) return
-        format = MediaFormat.createVideoFormat(mime, w, h).apply { setByteBuffer("csd-0", ByteBuffer.wrap(head)) }
+        format = MediaFormat.createVideoFormat(mime, w, h).apply {
+            setByteBuffer("csd-0", ByteBuffer.wrap(head))
+            setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709); setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED); setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
+        }
         from = who; heardAt = Wire.now()
         android.util.Log.i("beam", "$name sends $mime ${w}x$h")
         wifi?.acquire()
