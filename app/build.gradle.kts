@@ -14,14 +14,14 @@ android {
         minSdk = 28
         // Up to this level one question is enough to see the games on a stick or card.
         targetSdk = 28
-        versionCode = 11
-        versionName = "0.6.1"
+        versionCode = 12
+        versionName = "0.7.0"
         // Most boxes have a 32-bit Android, whatever their processor.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
     }
     signingConfigs {
-        // Android's public test key, as in DirectGames.
+        // Android's public test key. What is handed out gets the app's own key afterwards (sign.sh).
         create("test") { storeFile = rootProject.file("keystore/testkey.p12"); storePassword = "android"; keyAlias = "testkey"; keyPassword = "android"; storeType = "pkcs12" }
     }
     buildTypes {

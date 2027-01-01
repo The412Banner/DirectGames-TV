@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.directgames.core.Box as Device
 import com.directgames.core.Settings
+import com.directgames.core.Updates
 import com.directgames.retro.Consoles
 import com.directgames.retro.RetroEngines
 import com.directgames.retro.RetroGames
@@ -24,7 +25,7 @@ import com.directgames.xbox.XboxGame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-@Composable fun Home() {
+@Composable fun Home(activity: android.app.Activity) {
     var game by remember { mutableStateOf<XboxGame?>(null) }
     var back by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
@@ -36,12 +37,14 @@ import kotlinx.coroutines.withContext
                 Spacer(Modifier.width(18.dp))
                 listOf("Xbox", "Retro", "My device", "Settings").forEachIndexed { i, t -> Pill(t, Settings.tab == i, if (i == Settings.tab) Modifier.focusRequester(focus) else Modifier) { Settings.tab(i) } }
                 Spacer(Modifier.weight(1f))
+                UpdatePill(activity)
                 Xbox.name?.let { Text(it, color = Pale, fontSize = 15.sp, maxLines = 1) }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) { when (Settings.tab) { 0 -> XboxPage(back) { game = it }; 1 -> RetroPage(); 2 -> DevicePage(); else -> SettingsPage() } }
         }
         AskDevice()
         game?.let { g -> GamePage(g) { game = null; back++ } }
+        UpdatePage(activity)
     }
     focus.takes()
 }
@@ -60,6 +63,7 @@ import kotlinx.coroutines.withContext
                 Line("Game folders", now = "${RetroGames.folders.size}", page = { RetroGames.folders.map { f -> Line(f.path, now = Consoles.of(f.console)?.title, page = if (f.path == RetroGames.roms.path) null else ({ listOf(Line("Remove from the list", bad = true) { RetroGames.remove(f) }) })) } }),
                 Line("Forget all devices", bad = true) { Settings.forgetDevices() }.takeIf { Settings.allowed.isNotEmpty() },
                 Line("Engines", now = "${Consoles.cores.values.count(RetroEngines::here)}", page = { Consoles.cores.values.filter(RetroEngines::here).map { e -> Line(e.title, now = "${RetroEngines.size(e) / 1_000_000} MB", page = { listOf(Line("Delete", bad = true) { RetroEngines.remove(e) }) }) }.ifEmpty { listOf(Line("They come with the first game") {}) } }),
+                Line("Look for an update", now = Updates.have(c)) { Updates.show(c, true) },
                 Line("About", page = { about(c) }),
             )
         }

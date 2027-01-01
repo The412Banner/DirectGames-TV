@@ -1,0 +1,44 @@
+# Publishes the app of a finished run, byte for byte.
+name: release
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: 'Number of the green app run', required: true }
+      tag: { description: 'Tag, v0.7.0 for example', required: true }
+      draft: { description: 'Only prepare it', type: boolean, default: true }
+permissions: { contents: write, actions: read }
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', TAG: '${{ inputs.tag }}', RUN: '${{ inputs.run }}', DRAFT: '${{ inputs.draft }}' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      # Texts may have changed since; what the app is made of may not.
+      - name: Only a green run of what is here
+        run: |
+          read -r end sha < <(gh run view "$RUN" --json conclusion,headSha -q '.conclusion+" "+.headSha')
+          test "$end" = success
+          git diff --exit-code --stat "$sha" "$GITHUB_SHA" -- . ':!docs' ':!README.md' ':!PROGRESS_LOG.md' ':!.github'
+      - name: Highlights for the app's own update page
+        run: |
+          python3 - "docs/releases/${TAG#v}.md" <<'P'
+          import re, sys
+          m = re.search(r'^## Highlights\n(.*?)(?=^## |^# |\Z)', open(sys.argv[1]).read(), re.S | re.M)
+          l = [x[2:] for x in m[1].splitlines() if x.startswith('- ')] if m else []
+          assert 1 <= len(l) <= 6, 'between one and six lines are needed under "## Highlights"'
+          assert all(len(x) <= 100 for x in l), 'a highlight is one short line'
+          print(*l, sep='\n')
+          P
+      - name: App
+        run: |
+          gh run download "$RUN" -n DirectGames-TV -D "$RUNNER_TEMP/app"
+          f="$RUNNER_TEMP/DirectGames-TV-${TAG#v}.apk"; mv "$RUNNER_TEMP/app/DirectGames-TV.apk" "$f"
+          export PATH="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1):$PATH"
+          aapt2 dump badging "$f" | grep "^package: name='com.directgames.tv' .*versionName='${TAG#v}'"
+          apksigner verify --min-sdk-version 28 --print-certs "$f" | grep f739f438180316655c66f0c3de55d09eb5495d3792885c009daf97b87b5a4176
+          sha256sum "$f"
+      - name: Publish
+        run: |
+          gh release create "$TAG" "$RUNNER_TEMP/DirectGames-TV-${TAG#v}.apk" --target "$GITHUB_SHA" --title "DirectGames-TV ${TAG#v}" --notes-file "docs/releases/${TAG#v}.md" --draft="$DRAFT"

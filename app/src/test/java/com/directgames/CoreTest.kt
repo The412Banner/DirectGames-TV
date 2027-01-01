@@ -1,5 +1,6 @@
 package com.directgames
 
+import com.directgames.core.Updates
 import com.directgames.play.FrameTimes
 import com.directgames.play.Stream
 import com.directgames.retro.Consoles
@@ -31,6 +32,15 @@ class CoreTest {
     }
     @Test fun `buttons by the console's bits`() { assertEquals(16 or 256, Stream.buttons(1, 1)); assertEquals(8 or 4, Stream.buttons(3 shl 6, 0)) }
     @Test fun `pictures of the last second`() { val t = FrameTimes(); for (i in 0..120) t.add(i * 16_666_667L); assertEquals(60f, t.fps(120 * 16_666_667L), 0.5f) }
+    @Test fun `versions by their numbers`() { assertTrue(Updates.newer("0.10", "0.9.9")); assertTrue(!Updates.newer("0.7.0", "0.7")); assertTrue(!Updates.newer("0.6.1", "0.7.0")) }
+    @Test fun `the newest finished release and what the ones before brought`() {
+        fun r(tag: String, text: String, pre: Boolean = false, sum: String = "sha256:AB") = """{"tag_name":"$tag","prerelease":$pre,"body":"$text","assets":[{"name":"DirectGames-TV-${tag.drop(1)}.apk","size":9,"digest":"$sum","browser_download_url":"https://x/y"}]}"""
+        val all = "[${r("v0.9.0", "", true)},${r("v0.7.1", "Hello\\n## Highlights\\n- **One** [two](https://x)\\n\\n## More\\n- no")},${r("v0.10.0", "## Highlights\\n- Ten")},${r("v0.11.0", "", sum = "")},${r("parts-1", "")}]"
+        val n = Updates.read(all, "0.7.0")!!
+        assertEquals("0.10.0", n.version); assertEquals("ab", n.sum)
+        assertEquals(listOf("0.10.0" to listOf("Ten"), "0.7.1" to listOf("One two")), n.news)
+        assertEquals(null, Updates.read(all, "0.10.0"))
+    }
     @Test fun `folders and names`() {
         assertEquals("snes", Consoles.named("Super Nintendo")?.id)
         assertEquals("The Legend of Zelda: Link's Awakening", Titles.tidy("Legend of Zelda, The - Link's Awakening (USA)"))

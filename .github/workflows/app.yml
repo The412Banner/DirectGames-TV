@@ -35,7 +35,14 @@ jobs:
       - name: App
         run: |
           gradle --configuration-cache assembleRelease ${{ inputs.quick && '-Pquick' || '' }}
-          mkdir out && cp app/build/outputs/apk/release/app-release.apk out/DirectGames-TV.apk
+          mkdir out
+      # What is tried is what is handed out: with the app's own key from here on.
+      - name: Sign
+        env: { KS: '${{ secrets.DGTV_KEYSTORE_B64 }}', DGTV_KEYSTORE_PASSWORD: '${{ secrets.DGTV_KEYSTORE_PASSWORD }}' }
+        run: |
+          export DGTV_KEYSTORE="$RUNNER_TEMP/key.p12"; (umask 077; printf %s "$KS" | base64 -d > "$DGTV_KEYSTORE"); test -s "$DGTV_KEYSTORE"
+          PATH="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1):$PATH" sh sign.sh app/build/outputs/apk/release/app-release.apk out/DirectGames-TV.apk
+          rm "$DGTV_KEYSTORE"
           ls -l out; sha256sum out/*; unzip -l out/DirectGames-TV.apk | grep '\.so'
           [ "$(unzip -l out/DirectGames-TV.apk | grep -c libdgretro.so)" = 2 ]
       - uses: actions/upload-artifact@v4

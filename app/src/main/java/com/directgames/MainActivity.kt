@@ -12,6 +12,7 @@ import com.directgames.beam.Hub
 import com.directgames.core.Box
 import com.directgames.core.Paths
 import com.directgames.core.Settings
+import com.directgames.core.Updates
 import com.directgames.play.Pads
 import com.directgames.retro.RetroGames
 import com.directgames.ui.Home
@@ -32,11 +33,11 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         RetroGames.open(this)
         if (state == null) Xbox.open()
-        setContent { Theme { Home() } }
+        setContent { Theme { Home(this) } }
     }
     /** A game may have been played, which changes what was last. */
     override fun onRestart() { super.onRestart(); RetroGames.open(this) }
-    override fun onStart() { super.onStart(); Hub.start(this) }
+    override fun onStart() { super.onStart(); Hub.start(this); Updates.visit(this) }
     override fun onStop() { super.onStop(); Hub.stop() }
     override fun dispatchKeyEvent(e: KeyEvent): Boolean = super.dispatchKeyEvent(Pads.plain(e))
 }
