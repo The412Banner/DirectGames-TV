@@ -1,5 +1,12 @@
 # Progress log
 
+## 2026-12-31 11:33 PM EST: games from a device on the TV, and the other way round (0.2 to 0.6.1, main)
+- **Why:** the user wants the Odin's Windows games on the TV over Wi-Fi, controllers on either side, a TV page in DirectGames, and to watch from another room.
+- **Built:** own UDP link (beam/Wire, Sender, Receiver, the same files as in DirectGames branch feat/play-on-tv), Hub (search, letting devices in, guests, relay), Source (own games for watchers: retro filmed by the box's H.264 encoder, Xbox video passed on), players, small live picture, mirror mode, game menu from the TV's controller.
+- **Device-proven:** clock test 36-45 ms at 1080p60; DiRT Showdown from the Odin, 720p, 336 s: median 63 ms, 52 pictures/s (user: works, stutters at times; before the smoothing of 0.4); Mario watched from the Odin with sound (user: works).
+- **NOT proven:** smoothing and the self-healing encoder with a heavy game, mirror mode, menu from the TV, Xbox watching, more than one guest.
+- **Lessons:** the onn's display queue never empties by itself (one picture per Choreographer tick); its Android does not announce NSD names (own search); UDP sockets on the main thread throw; 254 questions at once need a large send buffer.
+
 ## 2026-12-31 9:47 PM EST: on the living room onn 4K Pro (Android 14, 32-bit)
 - 0.1 (6373ccf8), then 0.1.1 (7959845a) installed, hashes compared. Device-proven: opens in about 1 s, storage question, test games and covers found, Super Mario World and Crash Bandicoot: Warped at 60 FPS (the second also in its 3D hub, played by the user with a controller), menu, save slot, end with automatic save, no crash in the log.
 - 0.1.1: white highlight, the remote comes back to where it was, whole covers.
