@@ -16,7 +16,7 @@ import com.directgames.beam.Beam
 /** Waits for a game that runs on a phone or handheld. */
 @Composable fun DevicePage() {
     val c = LocalContext.current
-    LifecycleStartEffect(Unit) { Beam.wait(c); onStopOrDispose { Beam.rest(c) } }
+    LifecycleStartEffect(Unit) { Beam.wait(c); onStopOrDispose { Beam.rest() } }
     Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
         Title("Play from your phone or handheld")
         Text("In DirectGames, open a game's menu and choose this TV", Modifier.padding(top = 10.dp), color = Pale, fontSize = 17.sp)

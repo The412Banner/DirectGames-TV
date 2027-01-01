@@ -19,7 +19,7 @@ import java.util.TreeMap
 import kotlin.concurrent.thread
 
 /** Takes the picture of a game that runs on a device in the same network, shows it, and sends the controllers there. */
-class Receiver(context: Context, private val told: Told) : Pads.Way {
+class Receiver(context: Context, private val name: String, private val told: Told) : Pads.Way {
     interface Told {
         fun hello(name: String, width: Int, height: Int)
         /** The first picture is there. */
@@ -29,7 +29,7 @@ class Receiver(context: Context, private val told: Told) : Pads.Way {
         fun over(why: String?)
     }
 
-    private val socket = DatagramSocket().apply { runCatching { receiveBufferSize = 4 shl 20; trafficClass = 0xb8 } }
+    private val socket = (runCatching { DatagramSocket(null).apply { reuseAddress = true; bind(InetSocketAddress(Wire.PORT)) } }.getOrNull() ?: DatagramSocket()).apply { runCatching { receiveBufferSize = 4 shl 20; trafficClass = 0xb8 } }
     val port get() = socket.localPort
     private val wifi = lock(context)
     private val worker = HandlerThread("beam-decode", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
@@ -62,7 +62,8 @@ class Receiver(context: Context, private val told: Told) : Pads.Way {
             val b = ByteBuffer.wrap(a, 0, p.length)
             val kind = b.get().toInt()
             runCatching {
-                if (known == null) { if (kind == Wire.HELLO && p.address.isSiteLocalAddress) hello(b, who) }
+                if (kind == Wire.WHO) { if (p.address.isSiteLocalAddress && b.int == Wire.VERSION) { val o = Wire.packet(Wire.HERE, 220).put(if (known == null) 0 else 1).text(name); socket.send(DatagramPacket(o.array(), o.position(), who)) } }
+                else if (known == null) { if (kind == Wire.HELLO && p.address.isSiteLocalAddress) hello(b, who) }
                 // Only who was first is listened to.
                 else if (known == who) { heardAt = at; heard(kind, b, at) }
             }.onFailure { android.util.Log.w("beam", it) }

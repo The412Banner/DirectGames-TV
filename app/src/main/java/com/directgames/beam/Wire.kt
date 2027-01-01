@@ -9,8 +9,8 @@ import java.nio.ByteBuffer
  */
 object Wire {
     const val VERSION = 1
-    /** How a television is found in the network. */
-    const val SERVICE = "_directgames-tv._udp"
+    /** Where a television listens. A device asks every address of the home network for it: some boxes never say their name by themselves, and some routers keep that from others. */
+    const val PORT = 47_821
     /** A packet as large as goes through any network in one piece. */
     const val PART = 1180
 
@@ -32,6 +32,11 @@ object Wire {
     const val BYE = 10
     /** Television, once a second: how it went. */
     const val REPORT = 11
+
+    /** Device: is there a television? */
+    const val WHO = 12
+    /** Television: its name, and whether it shows something already. */
+    const val HERE = 13
 
     const val VIDEO_HEAD = 1 + 4 + 2 + 2 + 1 + 8 + 8
 
