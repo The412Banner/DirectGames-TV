@@ -262,7 +262,7 @@ class Receiver(context: Context, private val post: (ByteArray, Int) -> Unit, pri
 
     fun close(why: String? = null) {
         synchronized(this) { if (!open) return; open = false }
-        repeat(3) { runCatching { post(byteArrayOf(Wire.BYE.toByte()), 1) } }
+        runCatching { outbox.execute { repeat(3) { runCatching { post(byteArrayOf(Wire.BYE.toByte()), 1) } } } }
         hand.post { end(); worker.quitSafely() }
         sound.close(); outbox.shutdown()
         runCatching { wifi?.release() }

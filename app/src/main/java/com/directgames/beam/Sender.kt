@@ -45,7 +45,8 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
         private const val LEAST = 4_000_000
     }
 
-    private val socket = DatagramSocket().apply { connect(to); runCatching { sendBufferSize = 2 shl 20; trafficClass = 0xa0 } }
+    /** Made in [start]: Android lets nobody near the network on the main thread, where this object comes to life. */
+    private var socket: DatagramSocket? = null
     private val worker = HandlerThread("beam-encode", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
     private val hand = Handler(worker.looper)
     private val wifi = lock(context)
@@ -68,6 +69,8 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
 
     /** Not on the main thread. */
     fun start() {
+        socket = DatagramSocket().apply { connect(to); runCatching { sendBufferSize = 2 shl 20; trafficClass = 0xa0 } }
+        if (!open) { socket?.close(); return }
         val type = kinds.firstNotNullOfOrNull { m ->
             MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { it.isEncoder && m in it.supportedTypes && (Build.VERSION.SDK_INT < 29 || it.isHardwareAccelerated) && it.getCapabilitiesForType(m).videoCapabilities.isSizeSupported(width, height) }?.let { m to it }
         } ?: throw java.io.IOException("This device cannot make a video")
@@ -108,7 +111,7 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
         thread(name = "beam-hello") { hello() }
     }
 
-    private fun send(b: ByteArray, n: Int = b.size) { runCatching { socket.send(DatagramPacket(b, n)) } }
+    private fun send(b: ByteArray, n: Int = b.size) { runCatching { socket?.send(DatagramPacket(b, n)) } }
 
     private fun hello() {
         var end = System.currentTimeMillis() + 8_000
@@ -160,7 +163,7 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
     }
 
     private fun hear() {
-        val a = ByteArray(1500); val p = DatagramPacket(a, a.size)
+        val a = ByteArray(1500); val p = DatagramPacket(a, a.size); val socket = socket ?: return
         while (open) {
             p.length = a.size
             try { socket.receive(p) } catch (e: java.net.PortUnreachableException) { Thread.sleep(20); continue } catch (e: Exception) { if (open) Thread.sleep(5); continue }
@@ -208,7 +211,7 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
         repeat(3) { send(byteArrayOf(Wire.BYE.toByte())) }
         runCatching { screen?.release() }
         hand.post { runCatching { codec?.stop() }; runCatching { codec?.release() }; runCatching { surface?.release() }; worker.quitSafely() }
-        runCatching { socket.close() }
+        runCatching { socket?.close() }
         runCatching { wifi?.release() }
         told.over(why)
     }

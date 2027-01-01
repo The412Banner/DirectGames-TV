@@ -54,6 +54,8 @@ object Wire {
     const val ASKS = 17
     /** Device: whether the television shows its numbers. */
     const val NUMBERS = 18
+    /** Device, every second or so: its number and name. It will show its games here; none runs yet. */
+    const val LINK = 19
 
     const val VIDEO_HEAD = 1 + 4 + 2 + 2 + 1 + 8 + 8
 

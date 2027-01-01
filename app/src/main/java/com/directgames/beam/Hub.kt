@@ -32,6 +32,9 @@ object Hub {
     /** The user is asked whether this device may come in. */
     var asks by mutableStateOf<Device?>(null)
     var problem by mutableStateOf<String?>(null)
+    /** Devices whose next game comes here. */
+    var linked by mutableStateOf<List<String>>(emptyList()); private set
+    private val links = ConcurrentHashMap<String, Pair<String, Long>>()
     /** Who plays or watches from another device. */
     var guests by mutableStateOf<List<String>>(emptyList()); private set
 
@@ -57,7 +60,7 @@ object Hub {
         name = Settings.Global.getString(app.contentResolver, Settings.Global.DEVICE_NAME)?.ifEmpty { null } ?: Box.name
         number = Kept.number { UUID.randomUUID().toString().take(8) }
         val s = runCatching { DatagramSocket(null).apply { reuseAddress = true; runCatching { receiveBufferSize = 4 shl 20; sendBufferSize = 2 shl 20; trafficClass = 0xb8 }; bind(InetSocketAddress(Wire.PORT)) } }.onFailure { android.util.Log.w("beam", it) }.getOrNull() ?: return
-        socket = s
+        socket = s; last = s
         thread(name = "hub", priority = Thread.MAX_PRIORITY) { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY); hear(app, s) }
         ui.post(sweep)
     }
@@ -65,10 +68,12 @@ object Hub {
         if (--inFront > 0) return
         inFront = 0; ui.removeCallbacks(sweep)
         receiver?.close()
-        socket?.close(); socket = null; others.clear(); guests = emptyList(); asks = null
+        // The last words are still on their way.
+        socket?.let { s -> socket = null; thread { Thread.sleep(150); s.close() } }; others.clear(); links.clear(); linked = emptyList(); guests = emptyList(); asks = null
     }
 
-    private fun send(to: InetSocketAddress, b: ByteArray, n: Int = b.size) { runCatching { socket?.send(DatagramPacket(b, n, to)) } }
+    private fun send(to: InetSocketAddress, b: ByteArray, n: Int = b.size) { runCatching { (socket ?: last)?.send(DatagramPacket(b, n, to)) } }
+    private var last: DatagramSocket? = null
 
     private fun hear(c: Context, s: DatagramSocket) {
         val a = ByteArray(2048); val p = DatagramPacket(a, a.size)
@@ -87,6 +92,7 @@ object Hub {
                     Wire.WHO -> if (b.int == Wire.VERSION) here(who)
                     Wire.HELLO -> greet(c, who, a.copyOf(p.length))
                     Wire.JOIN -> join(who, b)
+                    Wire.LINK -> { val id = b.text(); val n = b.text(); if (allowed(who, id, n)) links[id] = n to System.currentTimeMillis() }
                     Wire.PAD -> others[who]?.takeIf { it.player > 0 }?.let { pad(it, b) }
                     Wire.AGAIN, Wire.WHOLE, Wire.TIME -> if (others[who]?.let { it.wants and Wire.WATCH != 0 } == true) from?.let { f -> send(f, a, p.length) }
                     Wire.BYE -> others.remove(who)?.let(::gone)
@@ -150,5 +156,5 @@ object Hub {
         val s = PadState(b.int, b.get().toInt(), FloatArray(6) { b.short / 32767f })
         ui.post { screen?.far(g.player - 1, s) { strong, weak, ms -> val o = Wire.packet(Wire.RUMBLE, 8).put(0).putShort(strong.toShort()).putShort(weak.toShort()).putShort(ms.coerceAtMost(30_000).toShort()); thread { send(g.at, o.array()) } } }
     }
-    private val sweep = object : Runnable { override fun run() { val now = System.currentTimeMillis(); others.values.filter { now - it.seen > 5000 }.forEach { others.remove(it.at); gone(it) }; ui.postDelayed(this, 1000) } }
+    private val sweep = object : Runnable { override fun run() { val now = System.currentTimeMillis(); others.values.filter { now - it.seen > 5000 }.forEach { others.remove(it.at); gone(it) }; links.entries.removeAll { now - it.value.second > 5000 }; links.values.map { it.first }.sorted().let { if (it != linked) linked = it }; ui.postDelayed(this, 1000) } }
 }
