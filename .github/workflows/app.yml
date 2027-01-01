@@ -1,5 +1,8 @@
 name: app
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      quick: { description: 'To try something out: not made small', type: boolean, default: false }
 permissions: { contents: read }
 concurrency: { group: 'app-${{ github.ref }}', cancel-in-progress: true }
 jobs:
@@ -31,7 +34,7 @@ jobs:
             work-app-main-
       - name: App
         run: |
-          gradle --configuration-cache assembleRelease
+          gradle --configuration-cache assembleRelease ${{ inputs.quick && '-Pquick' || '' }}
           mkdir out && cp app/build/outputs/apk/release/app-release.apk out/DirectGames-TV.apk
           ls -l out; sha256sum out/*; unzip -l out/DirectGames-TV.apk | grep '\.so'
           [ "$(unzip -l out/DirectGames-TV.apk | grep -c libdgretro.so)" = 2 ]

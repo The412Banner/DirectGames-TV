@@ -26,8 +26,10 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // -Pquick: for trying things out, several times as fast to build.
+            val quick = providers.gradleProperty("quick").isPresent
+            isMinifyEnabled = !quick
+            isShrinkResources = !quick
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("test")
         }

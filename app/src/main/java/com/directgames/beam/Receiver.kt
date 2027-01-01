@@ -112,16 +112,19 @@ class Receiver(context: Context, private val told: Told) : Pads.Way {
     private var next = -1
     private var newest = -1
     private var lost = 0; private var asks = 0; private var wholes = 0; private var came = 0; private var bytes = 0L
+    /** Asked for again although only late. */
+    private var twice = 0
 
     private fun part(b: ByteBuffer, at: Long) {
         val n = b.int; val p = b.short.toInt() and 0xffff; val parts = b.short.toInt() and 0xffff; val whole = b.get().toInt() == 1; val made = b.long; val packed = b.long
         if (parts == 0 || p >= parts) return
         synchronized(pictures) {
             came++; bytes += b.remaining()
-            if (next in (n + 1)..Int.MAX_VALUE) return
+            if (next in (n + 1)..Int.MAX_VALUE) { twice++; return }
             gaps.remove(n)
             val f = pictures.getOrPut(n) { Picture(arrayOfNulls(parts), whole, made, packed, at) }
-            if (p >= f.parts.size || f.parts[p] != null) return
+            if (p >= f.parts.size) return
+            if (f.parts[p] != null) { twice++; return }
             f.parts[p] = ByteArray(b.remaining()).also { b.get(it) }
             f.left--; f.last = at
             if (n > newest) newest = n
@@ -157,7 +160,7 @@ class Receiver(context: Context, private val told: Told) : Pads.Way {
                     for (n in next..newest) if (n !in pictures) gaps.getOrPut(n) { Gap(now) }
                     for ((n, g) in gaps) if (now - g.began > 2_000 && now - g.asked > 9_000) { g.asked = now; again(n, (0 until 40).toList()) }
                     for ((n, f) in pictures) {
-                        if (f.left == 0 || now - f.last <= 4_000 && n >= newest || now - f.asked <= 9_000) continue
+                        if (f.left == 0 || now - f.last <= (if (n < newest) 3_000 else 7_000) || now - f.asked <= 9_000) continue
                         f.asked = now
                         val gone = f.parts.indices.filter { f.parts[it] == null }
                         lost += gone.size; again(n, gone)
@@ -224,7 +227,9 @@ class Receiver(context: Context, private val told: Told) : Pads.Way {
         override fun onInputBufferAvailable(c: MediaCodec, i: Int) { if (c === codec) { inputs.addLast(i); feed.run() } }
         override fun onOutputBufferAvailable(c: MediaCodec, i: Int, info: MediaCodec.BufferInfo) {
             marks.get(info.presentationTimeUs)?.decoded = Wire.now()
-            runCatching { c.releaseOutputBuffer(i, true) }
+            // With a time Android shows the newest picture and drops those that are late. Without one each waits for
+            // the display in turn, and whatever has queued up once stays for good.
+            runCatching { c.releaseOutputBuffer(i, System.nanoTime()) }
             if (!first) { first = true; told.shows() }
         }
         override fun onError(c: MediaCodec, e: MediaCodec.CodecException) { android.util.Log.w("beam", e); if (c === codec) { end(); begin() } }
@@ -241,7 +246,7 @@ class Receiver(context: Context, private val told: Told) : Pads.Way {
 
     private fun report(span: Long) {
         val all = synchronized(done) { done.toList().also { done.clear() } }.filter { it.decoded > 0 }
-        val (l, a, w, parts, size) = synchronized(pictures) { listOf(lost.toLong(), asks.toLong(), wholes.toLong(), came.toLong(), bytes).also { lost = 0; asks = 0; wholes = 0; came = 0; bytes = 0 } }
+        val (l, a, w, parts, size) = synchronized(pictures) { listOf((lost - twice).coerceAtLeast(0).toLong(), asks.toLong(), wholes.toLong(), came.toLong(), bytes).also { lost = 0; twice = 0; asks = 0; wholes = 0; came = 0; bytes = 0 } }
         fun mean(f: (Mark) -> Long) = if (all.isEmpty()) 0f else all.map(f).average().toFloat() / 1000
         val t = Times(all.size * 1e6f / span, mean { it.packed - it.made }, mean { it.came - (it.packed - ahead) }, mean { it.decoded - it.came }, mean { it.shown - it.decoded }, (all.maxOfOrNull { it.shown - (it.made - ahead) } ?: 0) / 1000f, trip / 1000f, l.toInt(), a.toInt(), w.toInt(), size * 8f / span)
         told.times(t)
