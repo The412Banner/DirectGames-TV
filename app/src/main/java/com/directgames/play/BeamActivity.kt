@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.directgames.beam.Hub
 import com.directgames.beam.Receiver
 import com.directgames.beam.Times
@@ -30,7 +33,7 @@ class BeamActivity : GameScreen() {
     }
 
     /** The device decides who is which player; here is its list. */
-    private var theirs by androidx.compose.runtime.mutableStateOf<List<com.directgames.beam.Seat>>(emptyList())
+    private var theirs by mutableStateOf<List<com.directgames.beam.Seat>>(emptyList())
     override val seats get() = theirs
     override fun assign(key: String, player: Int) { theirs = theirs.map { if (it.key == key) it.copy(player = player) else it }; receiver?.assign(key, player) }
     private fun tellSeats() { pads?.let { receiver?.seats(it.seats()) } }
