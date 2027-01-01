@@ -1,0 +1,48 @@
+package com.directgames.beam
+
+import java.nio.ByteBuffer
+
+/**
+ * What a device and a television say to each other while a game is played from one on the other: small packets
+ * (UDP) in the home network, each with its kind in the first byte. The same file is in DirectGames and in
+ * DirectGames-TV.
+ */
+object Wire {
+    const val VERSION = 1
+    /** How a television is found in the network. */
+    const val SERVICE = "_directgames-tv._udp"
+    /** A packet as large as goes through any network in one piece. */
+    const val PART = 1180
+
+    /** Device: who it is, size, pictures a second, kind of video, its head. Until [READY] comes. */
+    const val HELLO = 1
+    const val READY = 2
+    /** Device: one part of a picture. Picture, part, parts, is a whole picture, when it was made and when it was packed. */
+    const val VIDEO = 3
+    /** Television: these parts did not come. */
+    const val AGAIN = 4
+    /** Television: too much is missing, a whole picture please. */
+    const val WHOLE = 5
+    /** Television asks for the time; the device answers with both times. */
+    const val TIME = 6
+    const val TIME_IS = 7
+    /** Television: what a controller does. */
+    const val PAD = 8
+    const val RUMBLE = 9
+    const val BYE = 10
+    /** Television, once a second: how it went. */
+    const val REPORT = 11
+
+    const val VIDEO_HEAD = 1 + 4 + 2 + 2 + 1 + 8 + 8
+
+    fun now() = System.nanoTime() / 1000
+    fun packet(kind: Int, size: Int = 64): ByteBuffer = ByteBuffer.allocate(size).put(kind.toByte())
+    fun ByteBuffer.text(s: String): ByteBuffer { val b = s.toByteArray().let { if (it.size > 200) it.copyOf(200) else it }; return put(b.size.toByte()).put(b) }
+    fun ByteBuffer.text(): String { val b = ByteArray(get().toInt() and 0xff); get(b); return String(b) }
+}
+
+/** How long things took in the last second, in milliseconds on average, and what was lost. */
+data class Times(val fps: Float = 0f, val encode: Float = 0f, val net: Float = 0f, val decode: Float = 0f, val show: Float = 0f, val worst: Float = 0f, val trip: Float = 0f, val lost: Int = 0, val asked: Int = 0, val whole: Int = 0, val mbit: Float = 0f) {
+    val all get() = encode + net + decode + show
+    override fun toString() = String.format(java.util.Locale.US, "%.0f fps, %.1f ms (make %.1f, net %.1f, decode %.1f, show %.1f; worst %.1f), trip %.1f ms, %.1f Mbit/s, parts late %d, asked again %d, whole %d", fps, all, encode, net, decode, show, worst, trip, mbit, lost, asked, whole)
+}

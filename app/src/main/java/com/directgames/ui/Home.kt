@@ -34,11 +34,11 @@ import kotlinx.coroutines.withContext
             Row(Modifier.starts(focus).fillMaxWidth().padding(horizontal = EDGE).padding(bottom = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Name()
                 Spacer(Modifier.width(18.dp))
-                listOf("Xbox", "Retro", "Settings").forEachIndexed { i, t -> Pill(t, Settings.tab == i, if (i == Settings.tab) Modifier.focusRequester(focus) else Modifier) { Settings.tab(i) } }
+                listOf("Xbox", "Retro", "My device", "Settings").forEachIndexed { i, t -> Pill(t, Settings.tab == i, if (i == Settings.tab) Modifier.focusRequester(focus) else Modifier) { Settings.tab(i) } }
                 Spacer(Modifier.weight(1f))
                 Xbox.name?.let { Text(it, color = Pale, fontSize = 15.sp, maxLines = 1) }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) { when (Settings.tab) { 0 -> XboxPage(back) { game = it }; 1 -> RetroPage(); else -> SettingsPage() } }
+            Box(Modifier.weight(1f).fillMaxWidth()) { when (Settings.tab) { 0 -> XboxPage(back) { game = it }; 1 -> RetroPage(); 2 -> DevicePage(); else -> SettingsPage() } }
         }
         game?.let { g -> GamePage(g) { game = null; back++ } }
     }

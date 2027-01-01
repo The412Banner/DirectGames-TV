@@ -116,6 +116,7 @@ public class ScreenDecoders implements VideoDecoderFactory {
                 if (format.containsKey(MediaFormat.KEY_COLOR_FORMAT)) fast.setInteger(MediaFormat.KEY_COLOR_FORMAT, format.getInteger(MediaFormat.KEY_COLOR_FORMAT));
                 if (Build.VERSION.SDK_INT >= 30) fast.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
                 fast.setInteger(MediaFormat.KEY_PRIORITY, 0);
+                fast.setInteger("vendor.low-latency.enable", 1);
                 fast.setInteger("vendor.qti-ext-dec-low-latency.enable", 1);
                 fast.setInteger("vendor.qti-ext-dec-picture-order.enable", 1);
                 try {
