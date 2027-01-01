@@ -76,7 +76,7 @@ object RetroGames {
     /** Where [b] lies, if it does. */
     fun at(b: Bios): File? = if (b.name.endsWith("/*")) File(system, b.name.dropLast(2)).listFiles().orEmpty().firstOrNull { it.length() == b.size } else File(system, b.name).takeIf { it.isFile }
     /** What the console cannot do without and what is not here. */
-    fun missing(c: Console) = if (core(c).id == "pcsx_rearmed") emptyList() else c.bios.filter { it.needed && it.name !in bios }
+    fun missing(c: Console) = if (core(c).id == "pcsx_rearmed") emptyList() else if (c.oneOf) (if (c.bios.any { it.name in bios }) emptyList() else c.bios.take(1)) else c.bios.filter { it.needed && it.name !in bios }
 
     // ---- looking through folders
 
@@ -175,7 +175,8 @@ object RetroGames {
         val want = consoles.flatMap { it.bios }.filter { at(it) == null }
         if (want.isEmpty()) return
         val files = ArrayList<File>()
-        fun walk(d: File, left: Int) { for (f in d.listFiles().orEmpty()) if (f.isDirectory) { if (left > 0 && !f.name.startsWith(".")) walk(f, left - 1) } else if (f.length() in 256..8_388_608L && f.extension.lowercase() in SMALL) files += f; }
+        val names = want.map { it.name.substringAfterLast('/').lowercase() }.toSet()
+        fun walk(d: File, left: Int) { for (f in d.listFiles().orEmpty()) if (f.isDirectory) { if (left > 0 && !f.name.startsWith(".")) walk(f, left - 1) } else if (f.length() in 256..8_388_608L && (f.extension.lowercase() in SMALL || f.name.lowercase() in names)) files += f; }
         walk(root, if (deep) 3 else 0)
         for (f in files) take(f, want)
     }

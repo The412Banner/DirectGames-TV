@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.Process
+import android.view.KeyEvent
 import android.view.Surface
 import com.directgames.core.Settings
 import com.directgames.play.GameScreen
@@ -132,6 +133,7 @@ class RetroActivity : GameScreen() {
             Line("Look", now = LOOKS.getOrNull(value("look")?.toIntOrNull() ?: 0), choices = LOOKS.mapIndexed { i, l -> "$i" to l }, chosen = value("look") ?: "0") { v -> value("look", v); look(v.toInt()) },
             Line("Shape", now = SHAPES.getOrNull(value("shape")?.toIntOrNull() ?: 0), choices = SHAPES.mapIndexed { i, l -> "$i" to l }, chosen = value("shape") ?: "0") { v -> value("shape", v); fit() },
             Line("Disc", now = "${about.optInt("disc") + 1} of $discs", choices = (0 until discs).map { "$it" to "Disc ${it + 1}" }, chosen = "${about.optInt("disc")}") { v -> thread { val ok = Retro.done(Retro.DISC, v.toFloat()); ui.post { tell(if (ok) "Disc ${v.toInt() + 1}" else "That did not work") } } }.takeIf { discs > 1 },
+            keyboard()?.let { Line("Keyboard on the screen", now = it) { close() } },
             Line("Engine settings", page = { settings(g, about) }),
             Line("Engine", now = core.title, choices = g.system.cores.filter { it in RetroGames.offered }.map { it to Consoles.cores.getValue(it).title }, chosen = core.id) { v -> RetroGames.core(g.console, v); tell("From the next start") }.takeIf { g.system.cores.count { it in RetroGames.offered } > 1 },
             players(),
@@ -141,6 +143,9 @@ class RetroActivity : GameScreen() {
         )
     }
 
+    /** The button that brings up the engine's own keyboard, where it has one. */
+    private fun keyboard(): String? = when (core.id) { "vice_x64", "vice_xvic", "vice_xplus4", "puae", "puae2021", "fuse" -> "Select"; "dosbox_pure" -> "Left stick, pressed"; "atari800" -> if (game?.console == "atari800") "Left stick, pressed" else null; "hatarib" -> "L1"; else -> null }
+
     private fun settings(g: RetroGame, about: JSONObject): List<Line> {
         val (all, _) = Setting.all(about)
         val now = RetroGames.settings(g, core)
@@ -148,6 +153,12 @@ class RetroActivity : GameScreen() {
         fun line(s: Setting) = (now[s.key] ?: s.standard).let { v -> Line(s.name, now = s.label(v), choices = s.values.map { it.first to s.label(it.first) }, chosen = v) { n -> RetroGames.set(g.console, core, s.key, n); Retro.set(s.key, n) } }
         val rest = all.filter { it !in main }
         return main.map(::line) + listOfNotNull(Line("All settings", page = { rest.map(::line) }).takeIf { rest.isNotEmpty() }, Line("Back to the usual") { RetroGames.reset(g.console, core); tell("From the next start") })
+    }
+
+    /** A plugged-in keyboard types on a home computer. Its arrows stay directions, as the remote's are. */
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        if (playing && alive && game?.system?.computer == true && !Pads.isPad(e.device)) RetroKeys.of(e.keyCode)?.let { k -> if (e.repeatCount == 0) Retro.key(k, e.unicodeChar, e.action == KeyEvent.ACTION_DOWN); return true }
+        return super.dispatchKeyEvent(e)
     }
 
     override fun quit() {

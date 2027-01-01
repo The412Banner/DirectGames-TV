@@ -57,6 +57,9 @@ object RetroEngines {
 
     fun remove(c: Core) { file(c).delete() }
 
+    /** These take no list of discs, only the first one. */
+    private val ONE = setOf("neocd", "mednafen_pcfx", "np2kai")
+
     /**
      * The file an engine is given for [g]. A cartridge is taken out of its archive first; several discs get a list
      * that names them all.
@@ -64,7 +67,7 @@ object RetroEngines {
     fun prepare(g: RetroGame): File {
         val c = g.system
         if (c.id == "ps2") outside(File(RetroGames.system, "pcsx2/memcards"), File(RetroGames.saves("ps2"), "memcards"))
-        if (g.discs.size > 1) return File(RetroGames.unpacked, "${g.id}.m3u").apply { writeText(g.discs.joinToString("\n", postfix = "\n")) }
+        if (g.discs.size > 1 && RetroGames.core(g).id !in ONE) return File(RetroGames.unpacked, "${g.id}.m3u").apply { writeText(g.discs.joinToString("\n", postfix = "\n")) }
         val f = File(g.file)
         if (!f.isFile) throw IOException("The game's file is missing")
         val kind = f.extension.lowercase()

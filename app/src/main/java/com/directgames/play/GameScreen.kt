@@ -118,7 +118,7 @@ abstract class GameScreen : ComponentActivity() {
 
     /** Goes up with each button in the menu: the list of players shows whose it was. */
     var pressed by androidx.compose.runtime.mutableIntStateOf(0); private set
-    private val playing get() = !menu && step == null && problem == null && !leaving
+    protected val playing get() = !menu && step == null && problem == null && !leaving
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         if (playing && pads?.key(e) == true) return true

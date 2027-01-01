@@ -31,12 +31,13 @@ enum class Maker(val title: String) { NINTENDO("Nintendo"), SEGA("Sega"), SONY("
 class Console(
     val id: String, val title: String, val maker: Maker, val colour: Long, val art: String, val folders: List<String>, val files: Set<String>, val cores: List<String>,
     val bios: List<Bios> = emptyList(), val touch: Boolean = false, val zipped: Boolean = true, val short: String = title, val names: Map<Int, String> = emptyMap(), /** What is plugged in, by libretro's numbers; 1 = a plain pad. */ val pad: Map<String, Int> = emptyMap(),
+    /** Any one of its BIOS files will do. */ val oneOf: Boolean = false, /** A home computer: keys of a keyboard go to it. */ val computer: Boolean = false,
 ) {
     /** On a small box the quicker one of two. */
     val core get() = cores.firstOrNull { Box.small && it in QUICK } ?: cores.first()
     /** Whether an engine for it runs on this box at all. */
     val playable get() = !Box.small || id !in HEAVY
-    private companion object { val QUICK = setOf("pcsx_rearmed", "desmume", "yabasanshiro"); val HEAVY = setOf("ps2", "gamecube", "wii") }
+    private companion object { val QUICK = setOf("pcsx_rearmed", "desmume", "yabasanshiro", "puae2021"); val HEAVY = setOf("ps2", "gamecube", "wii", "cdi") }
 }
 
 object Consoles {
@@ -45,13 +46,16 @@ object Consoles {
     const val A = 8; const val X = 9; const val L = 10; const val R = 11; const val L2 = 12; const val R2 = 13; const val L3 = 14; const val R3 = 15
 
     private val disc = setOf("chd", "cue", "iso", "m3u", "ccd", "toc")
+    /** Disks, tapes and programs of Commodore's computers. */
+    private val cbm = setOf("d64", "d71", "d80", "d81", "d82", "g64", "t64", "tap", "prg", "p00", "crt", "nib", "zip", "m3u")
     private val dc = listOf(Bios("dc/dc_boot.bin", "e10c53c2f8b90bab96ead2d368858623", "d407fcf70b56acb84b8c77c93b0e5327", "93a9766f14159b403178ac77417c6b68", needed = false), Bios("dc/dc_flash.bin", "0a93f7940c455905bea6e392dfde92a4", "d6e11a23f1fa01cddb5dfccf7e4cc8d7", needed = false))
     private val segaCd = listOf(Bios("bios_CD_U.bin", "2efd74e3232ff260e371b99f84024f7f", "854b9150240a198070150e4566ae1290"), Bios("bios_CD_E.bin", "e66fa1dc5820d254611fdcdba0662372", needed = false), Bios("bios_CD_J.bin", "278a9397d192149e84e820ac621a8edd", "bdeb4c47da613946d422d97d98b21cda", needed = false))
 
     /** When each came out, in the country that had it first. */
     val years = mapOf("ps2" to 2000, "psx" to 1994, "psp" to 2004, "gamecube" to 2001, "wii" to 2006, "n64" to 1996, "snes" to 1990, "nes" to 1983, "fds" to 1986, "gb" to 1989, "gbc" to 1998, "gba" to 2001, "nds" to 2004, "virtualboy" to 1995,
         "dreamcast" to 1998, "saturn" to 1994, "genesis" to 1988, "mastersystem" to 1985, "gamegear" to 1990, "segacd" to 1991, "sega32x" to 1994, "sg1000" to 1983, "neogeo" to 1990, "ngpc" to 1999, "pcengine" to 1987, "pcenginecd" to 1988,
-        "atari2600" to 1977, "atari7800" to 1986, "lynx" to 1989, "jaguar" to 1993, "colecovision" to 1982, "3do" to 1993, "wonderswan" to 1999)
+        "atari2600" to 1977, "atari7800" to 1986, "lynx" to 1989, "jaguar" to 1993, "colecovision" to 1982, "3do" to 1993, "wonderswan" to 1999,
+        "supergrafx" to 1989, "pcfx" to 1994, "neogeocd" to 1994, "pokemini" to 2001, "gameandwatch" to 1980, "atari5200" to 1982, "intellivision" to 1979, "odyssey2" to 1978, "vectrex" to 1982, "channelf" to 1976, "supervision" to 1992, "megaduck" to 1993, "cdi" to 1991, "c64" to 1982, "vic20" to 1980, "plus4" to 1984, "amiga" to 1985, "msx" to 1983, "dos" to 1981, "zxspectrum" to 1982, "amstradcpc" to 1984, "atarist" to 1985, "atari800" to 1979, "x68000" to 1987, "pc98" to 1982)
 
     val all: List<Console> = listOf(
         Console("ps2", "PlayStation 2", Maker.SONY, 0xFF1B3FA0, "Sony - PlayStation 2", listOf("ps2", "playstation2", "sonyplaystation2"), disc + setOf("cso", "gz", "zso"), listOf("pcsx2", "armsx2"), listOf(Bios("pcsx2/bios/*", needed = true, size = 4194304)), zipped = false, short = "PS2"),
@@ -90,6 +94,35 @@ object Consoles {
         Console("colecovision", "ColecoVision", Maker.OTHER, 0xFF2D4F7F, "Coleco - ColecoVision", listOf("colecovision", "coleco", "colecocolecovision"), setOf("col", "cv", "rom", "bin"), listOf("gearcoleco"), listOf(Bios("colecovision.rom", "2c66f5911e5b42b8ebe113403548eee7"))),
         Console("3do", "3DO", Maker.OTHER, 0xFF8C6A3A, "The 3DO Company - 3DO", listOf("3do", "the3docompany3do", "panasonic3do"), disc, listOf("opera"), listOf(Bios("panafz10.bin", "51f2f43ae2f3508a14d9f56597e2d3ce", "f47264dd47fe30f73ab3c010015c155b", "8639fd5e549bd6238cfee79e3e749114", needed = false)), zipped = false),
         Console("wonderswan", "WonderSwan", Maker.OTHER, 0xFF4B5E8C, "Bandai - WonderSwan Color", listOf("wonderswan", "wonderswancolor", "ws", "wsc", "wswan", "wswanc", "bandaiwonderswan", "bandaiwonderswancolor"), setOf("ws", "wsc", "pc2"), listOf("mednafen_wswan")),
+        // Less common ones, and home computers.
+        Console("supergrafx", "SuperGrafx", Maker.OTHER, 0xFF8A4B2E, "NEC - PC Engine SuperGrafx", listOf("supergrafx", "sgfx", "sgx", "necpcenginesupergrafx"), setOf("pce", "sgx"), listOf("mednafen_supergrafx")),
+        Console("pcfx", "PC-FX", Maker.OTHER, 0xFF5D5A7A, "NEC - PC-FX", listOf("pcfx", "necpcfx"), disc - "iso" - "m3u", listOf("mednafen_pcfx"), listOf(Bios("pcfx.rom", "08e36edbea28a017f79f8d4f7ff9b6d7")), zipped = false),
+        Console("neogeocd", "Neo Geo CD", Maker.OTHER, 0xFF8C6420, "SNK - Neo Geo CD", listOf("neogeocd", "neocd", "snkneogeocd", "ngcd"), setOf("cue", "chd"), listOf("neocd"),
+            listOf("neocd_z.rom", "neocd_f.rom", "neocd_t.rom", "neocd_sz.rom", "neocd_sf.rom", "neocd_st.rom", "neocd.bin", "front-sp1.bin", "top-sp1.bin", "uni-bioscd.rom", "ng-lo.rom", "000-lo.lo").map { Bios("neocd/$it", needed = false) }, zipped = false, oneOf = true),
+        Console("pokemini", "Pokémon Mini", Maker.NINTENDO, 0xFF8A7A1E, "Nintendo - Pokemon Mini", listOf("pokemini", "pokemonmini", "nintendopokemonmini"), setOf("min"), listOf("pokemini"), listOf(Bios("bios.min", "1e4fb124a3a886865acb574f388c803d", needed = false))),
+        Console("gameandwatch", "Game & Watch", Maker.NINTENDO, 0xFF6E6A4A, "Handheld Electronic Game", listOf("gameandwatch", "gamewatch", "gw", "handheldelectronicgame", "lcdgames"), setOf("mgw"), listOf("gw")),
+        Console("atari5200", "Atari 5200", Maker.OTHER, 0xFF6F4A2C, "Atari - 5200", listOf("atari5200", "a5200", "5200"), setOf("a52", "bin"), listOf("a5200", "atari800"), listOf(Bios("5200.rom", "281f20ea4320404ec820fb7ec0693b38", needed = false))),
+        Console("intellivision", "Intellivision", Maker.OTHER, 0xFF6B5430, "Mattel - Intellivision", listOf("intellivision", "intv", "mattelintellivision"), setOf("int", "itv", "bin", "rom"), listOf("freeintv"), listOf(Bios("exec.bin", "62e761035cb657903761800f4437b8af"), Bios("grom.bin", "0cd5946c6473e42e8e4c2137785e427f"))),
+        Console("odyssey2", "Odyssey 2", Maker.OTHER, 0xFF3E5B6E, "Magnavox - Odyssey2", listOf("odyssey2", "o2em", "videopac", "magnavoxodyssey2", "philipsvideopac"), setOf("bin", "o2"), listOf("o2em"), listOf(Bios("o2rom.bin", "562d5ebf9e030a40d6fabfc2f33139fd"), Bios("g7400.bin", "c500ff71236068e0dc0d0603d265ae76", needed = false), Bios("c52.bin", "f1071cdb0b6b10dde94d3bc8a6146387", needed = false), Bios("jopac.bin", "279008e4a0db2dc5f1c048853b033828", needed = false))),
+        Console("vectrex", "Vectrex", Maker.OTHER, 0xFF2E4A5E, "GCE - Vectrex", listOf("vectrex", "gcevectrex"), setOf("vec", "bin"), listOf("vecx")),
+        Console("channelf", "Channel F", Maker.OTHER, 0xFF6A5A3A, "Fairchild - Channel F", listOf("channelf", "fairchild", "fairchildchannelf"), setOf("chf", "bin"), listOf("freechaf"), listOf(Bios("sl31253.bin", "ac9804d4c0e9d07e33472e3726ed15c3"), Bios("sl31254.bin", "da98f4bb3242ab80d76629021bb27585"), Bios("sl90025.bin", "95d339631d867c8f1d15a5f2ec26069d", needed = false))),
+        Console("supervision", "Supervision", Maker.OTHER, 0xFF4E6A4A, "Watara - Supervision", listOf("supervision", "watara", "watarasupervision"), setOf("sv", "bin"), listOf("potator")),
+        Console("megaduck", "Mega Duck", Maker.OTHER, 0xFF7A7A2A, "Creatronic - Mega Duck", listOf("megaduck", "cougarboy"), setOf("duck", "bin"), listOf("sameduck")),
+        Console("cdi", "CD-i", Maker.OTHER, 0xFF3C4C74, "Philips - CD-i", listOf("cdi", "cdimono1", "philipscdi"), setOf("chd", "cue", "iso", "m3u"), listOf("same_cdi"), listOf(Bios("same_cdi/bios/cdimono1.zip")), zipped = false),
+        Console("c64", "Commodore 64", Maker.OTHER, 0xFF5A4FA0, "Commodore - 64", listOf("c64", "commodore64"), cbm, listOf("vice_x64"), zipped = false, short = "C64", computer = true),
+        Console("vic20", "VIC-20", Maker.OTHER, 0xFF4A6FA0, "Commodore - VIC-20", listOf("vic20", "commodorevic20"), cbm + setOf("20", "40", "60", "a0", "b0"), listOf("vice_xvic"), zipped = false, computer = true),
+        Console("plus4", "Commodore Plus/4", Maker.OTHER, 0xFF5E5E8A, "Commodore - Plus-4", listOf("plus4", "commodoreplus4", "c16", "commodore16"), cbm, listOf("vice_xplus4"), zipped = false, short = "Plus/4", computer = true),
+        Console("amiga", "Amiga", Maker.OTHER, 0xFF9A3A3A, "Commodore - Amiga", listOf("amiga", "commodoreamiga", "amiga500", "amiga1200", "amigacd32", "cd32", "cdtv"), setOf("adf", "adz", "dms", "ipf", "fdi", "hdf", "hdz", "lha", "zip", "7z", "m3u", "cue", "iso", "chd", "ccd", "uae"), listOf("puae", "puae2021"),
+            listOf(Bios("kick34005.A500", "82a21c1890cae844b3df741f2762d48d", needed = false), Bios("kick40068.A1200", "646773759326fbac3b2311fd8c8793ee", needed = false), Bios("kick40063.A600", "e40a5dfb3d017ba8779faba30cbd1c8e", needed = false), Bios("kick34005.CDTV", "89da1838a24460e4b93f4f0c5d92d48d", needed = false), Bios("kick40060.CD32", "5f8924d013dd57a89cf349f4cdedc6b1", needed = false), Bios("kick40060.CD32.ext", "bb72565701b1b6faece07d68ea5da639", needed = false)), zipped = false, computer = true),
+        Console("msx", "MSX", Maker.OTHER, 0xFF2E5FA8, "Microsoft - MSX", listOf("msx", "msx1", "msx2", "microsoftmsx", "microsoftmsx2"), setOf("rom", "mx1", "mx2", "dsk", "cas", "m3u"), listOf("bluemsx"), computer = true),
+        Console("dos", "DOS", Maker.OTHER, 0xFF3F4A5A, "DOS", listOf("dos", "msdos", "pcdos", "dosbox"), setOf("zip", "dosz", "exe", "com", "bat", "iso", "cue", "chd", "ins", "img", "ima", "vhd", "m3u"), listOf("dosbox_pure"), zipped = false, computer = true),
+        Console("zxspectrum", "ZX Spectrum", Maker.OTHER, 0xFF8A2E5A, "Sinclair - ZX Spectrum", listOf("zxspectrum", "spectrum", "zx", "sinclairzxspectrum"), setOf("tzx", "tap", "z80", "sna", "szx", "scl", "trd", "dsk", "rzx", "zip", "m3u"), listOf("fuse"), zipped = false, pad = mapOf("fuse" to 513), computer = true),
+        Console("amstradcpc", "Amstrad CPC", Maker.OTHER, 0xFF3A6A4E, "Amstrad - CPC", listOf("amstradcpc", "cpc", "amstrad", "gx4000", "amstradgx4000"), setOf("dsk", "sna", "cdt", "tap", "cpr", "zip", "m3u"), listOf("cap32"), zipped = false, short = "CPC", pad = mapOf("cap32" to 513), computer = true),
+        Console("atarist", "Atari ST", Maker.OTHER, 0xFF4A7A52, "Atari - ST", listOf("atarist", "st", "atariste"), setOf("st", "msa", "stx", "dim", "ipf", "zip", "m3u"), listOf("hatarib"), listOf(Bios("tos.img", "c1c57ce48e8ee4135885cee9e63a68a2", needed = false)), zipped = false, computer = true),
+        Console("atari800", "Atari 8-bit", Maker.OTHER, 0xFF7A3E2A, "Atari - 8-bit Family", listOf("atari800", "atari8bit", "atarixl", "atarixe", "xegs", "atari8bitfamily"), setOf("atr", "xex", "xfd", "dcm", "cas", "atx", "car", "zip", "m3u"), listOf("atari800"),
+            listOf(Bios("ATARIXL.ROM", "06daac977823773a3eea3422fd26a703", needed = false), Bios("ATARIBAS.ROM", "0bac0c6a50104045d902df4503a4c30b", needed = false), Bios("ATARIOSB.ROM", "4177f386a3bac989a981d3fe3388cb6c", needed = false)), zipped = false, computer = true),
+        Console("x68000", "Sharp X68000", Maker.OTHER, 0xFF4A4A52, "Sharp - X68000", listOf("x68000", "x68k", "sharpx68000"), setOf("dim", "d88", "88d", "hdm", "2hd", "xdf", "dup", "hdf", "cmd", "m3u"), listOf("px68k"), listOf(Bios("keropi/iplrom.dat"), Bios("keropi/cgrom.dat"), Bios("keropi/iplrom30.dat", needed = false)), short = "X68000", computer = true),
+        Console("pc98", "PC-98", Maker.OTHER, 0xFF4E5A6E, "NEC - PC-98", listOf("pc98", "pc9801", "necpc98"), setOf("d98", "98d", "fdi", "fdd", "2hd", "d88", "88d", "hdm", "xdf", "hdi", "thd", "nhd", "hdd", "hdn", "cmd"), listOf("np2kai"), listOf(Bios("np2kai/font.bmp", needed = false), Bios("np2kai/FONT.ROM", needed = false), Bios("np2kai/bios.rom", needed = false), Bios("np2kai/itf.rom", needed = false), Bios("np2kai/sound.rom", needed = false)), computer = true),
     )
 
     private val byId = all.associateBy { it.id }
@@ -135,5 +168,31 @@ object Consoles {
         Core("virtualjaguar", "Virtual Jaguar", listOf("virtualjaguar_internal_resolution", "virtualjaguar_true_color", "virtualjaguar_usefastblitter", "virtualjaguar_m68k_clock_scale", "virtualjaguar_risc_clock_scale", "virtualjaguar_pal"), licence = "GPL-3.0"),
         Core("gearcoleco", "Gearcoleco", listOf("gearcoleco_timing", "gearcoleco_aspect_ratio", "gearcoleco_overscan", "gearcoleco_no_sprite_limit", "gearcoleco_up_down_allowed"), licence = "GPL-3.0"),
         Core("opera", "Opera", listOf("opera_cpu_overclock", "opera_high_resolution", "opera_cel_speed", "opera_cd_speed", "opera_region", "opera_nvram_storage", "opera_dsp_threaded"), licence = "Non-commercial"),
+        Core("mednafen_supergrafx", "Beetle SuperGrafx", listOf("sgx_palette", "sgx_nospritelimit", "sgx_ocmultiplier", "sgx_aspect_ratio", "sgx_hoverscan")),
+        Core("mednafen_pcfx", "Beetle PC-FX", listOf("pcfx_high_dotclock_width", "pcfx_resamp_quality", "pcfx_nospritelimit", "pcfx_cdspeed", "pcfx_emulate_buggy_codec")),
+        Core("neocd", "NeoCD", listOf("neocd_region", "neocd_bios", "neocd_cdspeedhack", "neocd_loadskip"), licence = "LGPL-3.0"),
+        Core("pokemini", "PokeMini", listOf("pokemini_palette", "pokemini_lcdfilter", "pokemini_lcdmode", "pokemini_60hz_mode", "pokemini_video_scale"), licence = "GPL-3.0"),
+        Core("gw", "GW", listOf(), licence = "Zlib"),
+        Core("a5200", "a5200", listOf("a5200_bios", "a5200_artifacting_mode", "a5200_digital_sensitivity", "a5200_analog_sensitivity", "a5200_input_hack")),
+        Core("atari800", "Atari800", listOf("atari800_system", "atari800_ntscpal", "atari800_artifacting_mode", "atari800_internalbasic", "atari800_resolution")),
+        Core("freeintv", "FreeIntv", listOf("default_p1_controller", "freeintv_dual_controllers", "freeintv_multiscreen_overlay")),
+        Core("o2em", "O2EM", listOf("o2em_bios", "o2em_region", "o2em_swap_gamepads", "o2em_crop_overscan", "o2em_vkb_transparency"), licence = "Artistic License"),
+        Core("vecx", "Vecx", listOf("vecx_line_width", "vecx_line_brightness", "vecx_line_color", "vecx_bloom_brightness", "vecx_bloom_width", "vecx_res_hw"), draws = 1, licence = "GPL-3.0"),
+        Core("freechaf", "FreeChaF", listOf("freechaf_fast_scrn_clr"), licence = "GPL-3.0"),
+        Core("potator", "Potator", listOf("potator_palette", "potator_lcd_ghosting", "potator_frameskip"), licence = "Public domain"),
+        Core("sameduck", "SameDuck", listOf("sameduck_color_correction_mode", "sameduck_high_pass_filter_mode"), licence = "MIT"),
+        Core("same_cdi", "SAME CD-i", listOf("same_cdi_throttle", "same_cdi_cheats_enable", "same_cdi_altres"), licence = "GPL-3.0"),
+        Core("vice_x64", "VICE C64", listOf("vice_c64_model", "vice_aspect_ratio", "vice_crop", "vice_vkbd_theme", "vice_drive_true_emulation", "vice_autoloadwarp", "vice_drive_sound_emulation", "vice_sid_model")),
+        Core("vice_xvic", "VICE VIC-20", listOf("vice_vic20_model", "vice_vic20_memory_expansions", "vice_aspect_ratio", "vice_crop", "vice_vkbd_theme", "vice_drive_true_emulation", "vice_autoloadwarp", "vice_drive_sound_emulation")),
+        Core("vice_xplus4", "VICE Plus/4", listOf("vice_plus4_model", "vice_aspect_ratio", "vice_crop", "vice_vkbd_theme", "vice_drive_true_emulation", "vice_autoloadwarp", "vice_drive_sound_emulation")),
+        Core("puae", "PUAE", listOf("puae_model", "puae_cpu_compatibility", "puae_floppy_speed", "puae_video_standard", "puae_crop", "puae_vkbd_theme", "puae_use_whdload")),
+        Core("puae2021", "PUAE 2021", listOf("puae_model", "puae_cpu_compatibility", "puae_floppy_speed", "puae_video_standard", "puae_crop", "puae_vkbd_theme", "puae_use_whdload")),
+        Core("bluemsx", "blueMSX", listOf("bluemsx_msxtype", "bluemsx_vdp_synctype", "bluemsx_nospritelimits", "bluemsx_ym2413_enable", "bluemsx_overscan"), parts = "blueMSX"),
+        Core("dosbox_pure", "DOSBox Pure", listOf("dosbox_pure_cycles", "dosbox_pure_machine", "dosbox_pure_memory_size", "dosbox_pure_mouse_input", "dosbox_pure_aspect_correction", "dosbox_pure_keyboard_layout", "dosbox_pure_sblaster_type")),
+        Core("fuse", "Fuse", listOf("fuse_machine", "fuse_fast_load", "fuse_load_sound", "fuse_size_border", "fuse_palette"), start = mapOf("fuse_auto_machine" to "enabled"), licence = "GPL-3.0"),
+        Core("cap32", "Caprice32", listOf("cap32_model", "cap32_autorun", "cap32_scr_tube", "cap32_scr_crop", "cap32_floppy_sound")),
+        Core("hatarib", "Hatari B", listOf("hatarib_tos", "hatarib_machine", "hatarib_memory", "hatarib_monitor", "hatarib_fast_floppy", "hatarib_borders", "hatarib_statusbar"), start = mapOf("hatarib_show_welcome" to "0")),
+        Core("px68k", "PX68K", listOf("px68k_cpuspeed", "px68k_ramsize", "px68k_frameskip", "px68k_joytype1", "px68k_disk_path"), licence = "Non-commercial"),
+        Core("np2kai", "NP2kai", listOf("np2kai_model", "np2kai_clk_base", "np2kai_clk_mult", "np2kai_ExMemory", "np2kai_SNDboard", "np2kai_gdc"), licence = "MIT"),
     ).associateBy { it.id }
 }

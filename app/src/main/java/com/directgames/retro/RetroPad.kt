@@ -11,7 +11,7 @@ class RetroPad(private val game: RetroGame) : Pads.Way {
         const val NONE = -1
         val THEIRS = listOf("B", "Y", "Select", "Start", "Up", "Down", "Left", "Right", "A", "X", "L", "R", "L2", "R2", "L3", "R3")
         /** Consoles whose own controller has a stick; on the others it plays the directions. */
-        private val STICK = setOf("ps2", "psp", "gamecube", "wii", "n64", "dreamcast", "saturn", "psx", "atari5200", "arcade")
+        private val STICK = setOf("ps2", "psp", "gamecube", "wii", "n64", "dreamcast", "saturn", "psx", "atari5200", "arcade", "dos", "amiga", "atarist")
         /** Where the lower button is not the one people expect there: a GameCube's large A. */
         private val OWN = mapOf("gamecube" to mapOf(0 to Consoles.A, 1 to Consoles.X, 2 to Consoles.B, 3 to Consoles.Y), "wii" to mapOf(0 to Consoles.A, 1 to Consoles.B, 2 to Consoles.X, 3 to Consoles.Y))
 

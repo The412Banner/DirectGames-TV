@@ -45,5 +45,9 @@ class CoreTest {
         assertEquals("snes", Consoles.named("Super Nintendo")?.id)
         assertEquals("The Legend of Zelda: Link's Awakening", Titles.tidy("Legend of Zelda, The - Link's Awakening (USA)"))
         for (c in Consoles.all) for (e in c.cores) assertTrue("${c.id} $e", e in Consoles.cores)
+        assertEquals(59, Consoles.all.map { it.id }.toSet().size); assertEquals(Consoles.all.map { it.id }.toSet(), Consoles.years.keys)
+        // No folder name belongs to two consoles.
+        val names = Consoles.all.flatMap { it.folders }; assertEquals(names.size, names.toSet().size)
+        assertEquals("amiga", Consoles.named("Commodore - Amiga")?.id); assertEquals("neogeocd", Consoles.named("Neo Geo CD")?.id); assertEquals("gameandwatch", Consoles.named("Game & Watch")?.id)
     }
 }

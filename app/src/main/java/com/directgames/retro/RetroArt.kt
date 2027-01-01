@@ -60,7 +60,7 @@ object RetroArt {
         if (g.cover.isFile) return true
         val arcade = g.console == "arcade" || g.console == "neogeo"
         val name = safe(if (arcade) Titles.full(g.plain) ?: g.plain else g.plain)
-        val places = if (g.console == "ngpc") listOf(g.system.art, "SNK - Neo Geo Pocket") else if (g.console == "wonderswan") listOf(g.system.art, "Bandai - WonderSwan") else if (g.console == "pcengine") listOf(g.system.art, "NEC - PC Engine SuperGrafx") else if (g.console == "gb") listOf(g.system.art, "Nintendo - Game Boy Color") else listOf(g.system.art)
+        val places = if (g.console == "ngpc") listOf(g.system.art, "SNK - Neo Geo Pocket") else if (g.console == "wonderswan") listOf(g.system.art, "Bandai - WonderSwan") else if (g.console == "pcengine") listOf(g.system.art, "NEC - PC Engine SuperGrafx") else if (g.console == "msx") listOf(g.system.art, "Microsoft - MSX2") else if (g.console == "odyssey2") listOf(g.system.art, "Philips - Videopac+") else if (g.console == "amiga") listOf(g.system.art, "Commodore - CD32", "Commodore - CDTV") else if (g.console == "amstradcpc") listOf(g.system.art, "Amstrad - GX4000") else if (g.console == "gb") listOf(g.system.art, "Nintendo - Game Boy Color") else listOf(g.system.art)
         for (kind in listOf("Named_Boxarts") + if (arcade) listOf("Named_Titles") else emptyList()) for (art in places) {
             // The list also names pictures that are not there.
             val b = picture(art, kind, "$name.png") ?: ranked(name, list(art, kind)).take(4).firstNotNullOfOrNull { picture(art, kind, it) } ?: continue
