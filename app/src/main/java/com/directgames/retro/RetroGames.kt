@@ -120,8 +120,8 @@ object RetroGames {
     private val SHARED = setOf("bios", "system", "firmware")
     private val NOT_GAMES = SHARED + setOf("saves", "states", "savestates", "savefiles", "images", "videos", "media", "manuals", "covers", "boxart", "cheats", "screenshots", "downloaded_images", "downloaded_media", "switch", "ps3", "ps4", "psvita", "vita", "wiiu", "xbox", "xbox360", "3ds", "n3ds", "windows", "pc", "ports", "scummvm", "dos", "sega")
 
-    /** Endings only one console has. */
-    private val telling: Map<String, Console> = Consoles.all.flatMap { c -> c.files.map { it to c } }.groupBy({ it.first }, { it.second }).filterValues { it.size == 1 }.mapValues { it.value[0] }
+    /** Endings only one console has. A SuperGrafx and DOS share theirs with far more common ones. */
+    private val telling: Map<String, Console> = Consoles.all.filter { it.id != "supergrafx" && it.id != "dos" }.flatMap { c -> c.files.map { it to c } }.groupBy({ it.first }, { it.second }).filterValues { it.size == 1 }.mapValues { it.value[0] }
     private fun guess(d: File): Console? = d.listFiles().orEmpty().filter { it.isFile }.mapNotNull { telling[it.extension.lowercase()] }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
     private fun holds(d: File) = d.listFiles().orEmpty().any { f -> f.isFile && f.extension.lowercase().let { e -> e == "zip" || e == "7z" || Consoles.all.any { e in it.files } } }
 
