@@ -104,6 +104,15 @@ object Retro {
                 Text(games(by.getValue(s.id).size), color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
             }
         }
+        // All there are, so that nobody thinks one is missing.
+        val rest = Consoles.all.filter { it.id !in by }
+        if (rest.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Title(if (by.isEmpty()) "Consoles" else "More consoles", Modifier.padding(top = 14.dp)) }
+        items(rest, key = { it.id }) { s ->
+            Column(at(s.id).fillMaxWidth().height(76.dp).choice(onClick = { Retro.open(RetroView.Games(s)) }).background(Color(s.colour).copy(alpha = 0.22f)).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.Center) {
+                Text(s.title, color = Pale, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!s.playable) Text("Needs a stronger box", color = Pale.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1)
+            }
+        }
     }
 }
 
@@ -111,7 +120,7 @@ object Retro {
 
 @Composable private fun Games(s: Console) {
     val c = LocalContext.current
-    val games = RetroGames.games.filter { it.console == s.id }
+    val games = if (s.playable) RetroGames.games.filter { it.console == s.id } else emptyList()
     val focus = remember { FocusRequester() }
     focus.takes(s.id)
     BackHandler { Retro.back() }
@@ -119,10 +128,19 @@ object Retro {
     LazyVerticalGrid(GridCells.Adaptive(126.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = EDGE, end = EDGE, top = 10.dp, bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Pill("‹ Consoles") { Retro.back() }
+                Pill("‹ Consoles", modifier = if (games.isEmpty() && !s.playable) Modifier.focusRequester(focus) else Modifier) { Retro.back() }
                 Title(s.title)
                 val missing = RetroGames.missing(s)
-                Text(if (missing.isNotEmpty()) "needs a BIOS file: " + missing.joinToString { it.name.substringAfterLast('/') } else games(games.size), color = if (missing.isEmpty()) Pale else Bad, fontSize = 15.sp, maxLines = 1)
+                Text(if (!s.playable) "Needs a stronger box" else if (missing.isNotEmpty()) "needs a BIOS file: " + missing.joinToString { it.name.substringAfterLast('/') } else if (games.isEmpty()) "No games yet" else games(games.size), color = if (missing.isEmpty() || !s.playable) Pale else Bad, fontSize = 15.sp, maxLines = 1)
+            }
+        }
+        if (games.isEmpty() && s.playable) item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(Modifier.padding(top = 20.dp), Arrangement.spacedBy(18.dp)) {
+                Text("Your games for it end in " + (s.files.sorted() + if (s.zipped) listOf("zip", "7z") else emptyList()).distinct().joinToString(", ") { ".$it" }, color = Pale, fontSize = 17.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Large("Add a folder", Modifier.focusRequester(focus)) { Retro.open(RetroView.Add) }
+                    Large("Send from phone or PC", main = false) { Retro.open(RetroView.Send) }
+                }
             }
         }
         items(games, key = { it.id }) { g -> Box(if (g.id == games.first().id) Modifier.focusRequester(focus) else Modifier) { GameCover(g) { RetroActivity.open(c, g) } } }
