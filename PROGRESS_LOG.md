@@ -1,5 +1,9 @@
 # Progress log
 
+## 2026-12-31 11:38 PM EST: resume point
+- On the TV: 0.6.1 a104216f. On the Odin: DirectGames feat/play-on-tv 315f44cd. Nothing is building.
+- Next: DiRT Showdown again (smoothness, sound), "The same as this device", players, an Xbox game watched; then translations, README and pictures, release on the user's word.
+
 ## 2026-12-31 11:33 PM EST: games from a device on the TV, and the other way round (0.2 to 0.6.1, main)
 - **Why:** the user wants the Odin's Windows games on the TV over Wi-Fi, controllers on either side, a TV page in DirectGames, and to watch from another room.
 - **Built:** own UDP link (beam/Wire, Sender, Receiver, the same files as in DirectGames branch feat/play-on-tv), Hub (search, letting devices in, guests, relay), Source (own games for watchers: retro filmed by the box's H.264 encoder, Xbox video passed on), players, small live picture, mirror mode, game menu from the TV's controller.
