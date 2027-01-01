@@ -16,7 +16,10 @@ import kotlin.math.roundToInt
 
 /** A game that runs on one of Microsoft's consoles. */
 class StreamActivity : GameScreen(), Stream.Told {
-    companion object { fun open(c: Context, g: XboxGame) = c.startActivity(Intent(c, StreamActivity::class.java).putExtra("stream", g.stream).putExtra("name", g.name).putExtra("art", g.wide)) }
+    companion object {
+        fun open(c: Context, g: XboxGame) = c.startActivity(Intent(c, StreamActivity::class.java).putExtra("stream", g.stream).putExtra("name", g.name).putExtra("art", g.wide))
+        private const val AWAY_MS = 60_000L
+    }
 
     override val title get() = intent.getStringExtra("name").orEmpty()
     override val art get() = intent.getStringExtra("art")
@@ -90,7 +93,9 @@ class StreamActivity : GameScreen(), Stream.Told {
         thread { drop(); ui.post { finish() } }
     }
 
-    /** Nobody sees the game any more: the console is given back. */
-    override fun onStop() { super.onStop(); if (!isFinishing) quit() }
+    /** Nobody sees the game any more. It waits a little, in case that was a mistake; then the console is given back. */
+    private val away = Runnable { quit() }
+    override fun onStop() { super.onStop(); if (isFinishing || leaving) return; pads?.release(); stream?.mute(true); ui.postDelayed(away, AWAY_MS) }
+    override fun onStart() { super.onStart(); ui.removeCallbacks(away); if (!muted) stream?.mute(false) }
     override fun onDestroy() { if (!leaving) { leaving = true; alive.shutdownNow(); thread { drop() } }; super.onDestroy() }
 }

@@ -158,5 +158,12 @@ class RetroActivity : GameScreen() {
     /** The process goes with everything the engine has opened. */
     private fun end() { finish(); ui.postDelayed({ Process.killProcess(Process.myPid()) }, 250) }
 
-    override fun onStop() { super.onStop(); if (!isFinishing && !leaving) quit() }
+    /** The game waits behind its menu. What was reached is kept, as Android may need the memory. */
+    override fun onStop() {
+        super.onStop()
+        if (isFinishing || leaving) return
+        if (!alive) { quit(); return }
+        open()
+        thread { runCatching { if (JSONObject(Retro.about()).optBoolean("states")) Retro.done(Retro.SAVE, 0f, state(AUTO).path) } }
+    }
 }

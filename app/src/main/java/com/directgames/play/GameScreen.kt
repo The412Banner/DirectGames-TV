@@ -100,6 +100,8 @@ abstract class GameScreen : ComponentActivity() {
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         if (playing && pads?.key(e) == true) return true
+        // The button that opened the menu closes it. Left alone, Android would take it for the way to its home screen.
+        if (e.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) { if (menu && e.action == KeyEvent.ACTION_UP && !e.isCanceled) close(); return true }
         return super.dispatchKeyEvent(Pads.plain(e))
     }
     override fun dispatchGenericMotionEvent(e: MotionEvent): Boolean = playing && pads?.motion(e) == true || super.dispatchGenericMotionEvent(e)
