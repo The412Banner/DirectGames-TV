@@ -197,7 +197,7 @@ class Receiver(context: Context, private val told: Told) : Pads.Way {
     /** Null before the old one is gone. */
     fun surface(s: Surface?) { if (!open) return; val done = java.util.concurrent.CountDownLatch(1); hand.post { surface = s; if (s == null) end() else begin(); done.countDown() }; if (s == null) done.await(800, java.util.concurrent.TimeUnit.MILLISECONDS) }
 
-    private fun end() { val c = codec ?: return; codec = null; inputs.clear(); synchronized(waiting) { waiting.clear() }; synchronized(pictures) { pictures.clear(); next = -1 }; runCatching { c.stop() }; runCatching { c.release() } }
+    private fun end() { val c = codec ?: return; codec = null; held = -1; android.view.Choreographer.getInstance().removeFrameCallback(drawn); inputs.clear(); synchronized(waiting) { waiting.clear() }; synchronized(pictures) { pictures.clear(); next = -1 }; runCatching { c.stop() }; runCatching { c.release() } }
 
     private fun begin() {
         val f = format ?: return; val s = surface ?: return
@@ -217,7 +217,8 @@ class Receiver(context: Context, private val told: Told) : Pads.Way {
         fun set(c: MediaCodec, f: MediaFormat) { c.setCallback(Show(), hand); c.configure(f, s, null, 0) }
         try { set(c, quick) } catch (e: Exception) { android.util.Log.w("beam", "not the quick way: $e"); c.release(); c = MediaCodec.createByCodecName(name); set(c, f) }
         c.setOnFrameRenderedListener({ _, time, at -> shown(time, at / 1000) }, hand)
-        c.start(); codec = c
+        c.start(); codec = c; held = -1; free = true
+        android.view.Choreographer.getInstance().postFrameCallback(drawn)
         android.util.Log.i("beam", "shows with $name")
         send(byteArrayOf(Wire.READY.toByte()))
         synchronized(pictures) { next = -1; askWhole(Wire.now()) }
@@ -227,15 +228,29 @@ class Receiver(context: Context, private val told: Told) : Pads.Way {
         override fun onInputBufferAvailable(c: MediaCodec, i: Int) { if (c === codec) { inputs.addLast(i); feed.run() } }
         override fun onOutputBufferAvailable(c: MediaCodec, i: Int, info: MediaCodec.BufferInfo) {
             marks.get(info.presentationTimeUs)?.decoded = Wire.now()
-            // With a time Android shows the newest picture and drops those that are late. Without one each waits for
-            // the display in turn, and whatever has queued up once stays for good.
-            runCatching { c.releaseOutputBuffer(i, System.nanoTime()) }
+            if (free) { free = false; give(c, i) } else { if (held >= 0) { runCatching { c.releaseOutputBuffer(held, false) }; skipped++ }; held = i }
             if (!first) { first = true; told.shows() }
         }
         override fun onError(c: MediaCodec, e: MediaCodec.CodecException) { android.util.Log.w("beam", e); if (c === codec) { end(); begin() } }
         override fun onOutputFormatChanged(c: MediaCodec, f: MediaFormat) {}
     }
     private var first = false
+
+    /**
+     * At most one picture for each time the display is drawn, and of two the newer one. The display takes them one
+     * after the other and throws none away; whatever has queued up there once would stay for good.
+     */
+    private var free = true
+    private var held = -1
+    private var skipped = 0
+    private val drawn = object : android.view.Choreographer.FrameCallback {
+        override fun doFrame(t: Long) {
+            val c = codec ?: return
+            android.view.Choreographer.getInstance().postFrameCallback(this)
+            if (held >= 0) { give(c, held); held = -1 } else free = true
+        }
+    }
+    private fun give(c: MediaCodec, i: Int) { runCatching { c.releaseOutputBuffer(i, true) } }
 
     // ---- how long it took
 

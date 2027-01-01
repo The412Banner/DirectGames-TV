@@ -26,7 +26,7 @@ import kotlin.concurrent.thread
  * whatever is put there is filmed by the video chip and sent at once. Controllers at the television come back
  * through [told].
  */
-class Sender(private val context: Context, private val to: InetSocketAddress, private val width: Int, private val height: Int, private val fps: Int, private val told: Told) {
+class Sender(private val context: Context, private val to: InetSocketAddress, private val width: Int, private val height: Int, private val fps: Int, private val told: Told, private val kinds: List<String> = listOf(MediaFormat.MIMETYPE_VIDEO_HEVC, MediaFormat.MIMETYPE_VIDEO_AVC)) {
     interface Told {
         /** The television takes the picture. */
         fun ready()
@@ -64,7 +64,7 @@ class Sender(private val context: Context, private val to: InetSocketAddress, pr
 
     /** Not on the main thread. */
     fun start() {
-        val type = listOf(MediaFormat.MIMETYPE_VIDEO_HEVC, MediaFormat.MIMETYPE_VIDEO_AVC).firstNotNullOfOrNull { m ->
+        val type = kinds.firstNotNullOfOrNull { m ->
             MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { it.isEncoder && m in it.supportedTypes && (Build.VERSION.SDK_INT < 29 || it.isHardwareAccelerated) && it.getCapabilitiesForType(m).videoCapabilities.isSizeSupported(width, height) }?.let { m to it }
         } ?: throw java.io.IOException("This device cannot make a video")
         mime = type.first
